@@ -1,0 +1,26 @@
+name: gold-egp
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 7 * * *'
+
+jobs:
+  gold:
+    runs-on: ubuntu-latest
+    steps:
+      - name: هات الذهب والدولار
+        run: |
+          OZ=$(curl -s "https://api.gold-api.com/price/XAU" | jq -r '.price')
+          USD=$(curl -s "https://open.er-api.com/v6/latest/USD" | jq -r '.rates.EGP')
+          if [ -z "$OZ" ] || [ "$OZ" = "null" ] || [ -z "$USD" ] || [ "$USD" = "null" ]; then echo "مفيش سعر راجع"; exit 1; fi
+          G24=$(awk "BEGIN{print int(($OZ/31.1035)*$USD)}")
+          G21=$(awk "BEGIN{print int($G24*0.875)}")
+          G18=$(awk "BEGIN{print int($G24*0.75)}")
+          echo "G24=$G24" >> "$GITHUB_ENV"
+          echo "G21=$G21" >> "$GITHUB_ENV"
+          echo "G18=$G18" >> "$GITHUB_ENV"
+      - name: ابعت تليجرام
+        run: |
+          printf -v TEXT 'الذهب النهاردة، السعر العالمي:\nعيار ٢٤: %s\nعيار ٢١: %s\nعيار ١٨: %s' "$G24" "$G21" "$G18"
+          curl -s "https://api.telegram.org/bot${{ secrets.TELEGRAM_TOKEN }}/sendMessage" --data-urlencode "chat_id=${{ secrets.TELEGRAM_CHAT }}" --data-urlencode "text=$TEXT"
