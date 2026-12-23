@@ -1,0 +1,23 @@
+# وركفلو مؤقت: بيفك ملف seed.zip ويحط الملفات في مكانها وبعدها بيمسح نفسه.
+name: unpack-seed
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Unzip the seed and commit everything
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "kiro-automation"
+          git config user.email "kyrilloskaram44-creator@users.noreply.github.com"
+          unzip -o seed.zip -d .
+          rm -f seed.zip
+          rm -f .github/workflows/unpack.yml
+          git add -A
+          git commit -m "الملفات كاملة: الوركفلو والريندرر (من غير أسرار)"
+          git push
