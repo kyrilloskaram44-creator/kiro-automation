@@ -1,0 +1,9 @@
+{
+  "name": "zaghroota-reel",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Renders one 15s 1080x1920 silent invitation clip for a Zaghroota order.",
+  "engines": { "node": ">=20" },
+  "scripts": { "render": "node render-reel.mjs" }
+}

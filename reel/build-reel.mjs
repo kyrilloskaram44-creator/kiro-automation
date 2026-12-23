@@ -1,0 +1,77 @@
+/* زغرودة — بناء ريل الأوردر: أوردر JSON → mp4 + 720 + poster
+   node reel/build-reel.mjs <order.json> <outdir>
+   order.json: {job_id, slug, names, when, venue} */
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const FPS = 30, DUR = 10;
+const [orderPath, outDir] = process.argv.slice(2);
+const fail = (code, msg) => { console.error('ERROR: ' + code + (msg ? ' — ' + msg : '')); process.exit(2); };
+if (!orderPath || !outDir) fail('usage', 'node build-reel.mjs <order.json> <outdir>');
+
+let order;
+try { order = JSON.parse(fs.readFileSync(orderPath, 'utf8')); } catch { fail('bad_order_json'); }
+const clean = v => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+const jobId = clean(order.job_id), slug = clean(order.slug);
+const names = clean(order.names), when = clean(order.when), venue = clean(order.venue);
+if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) fail('bad_job_id');
+if (!names || names.length > 60) fail('bad_names');
+if (!when || when.length > 60) fail('bad_when');
+if (!venue || venue.length > 90) fail('bad_venue');
+
+const palettes = JSON.parse(fs.readFileSync(path.join(HERE, 'palettes.json'), 'utf8'));
+/* السلاج ده اتصحّح اسمه على الموقع والشيت (engagement-rosearch → engagement-research).
+   بنقبل الاسمين عشان الأوردرات القديمة بالاسم الغلط متتكسرش. */
+const SLUG_ALIAS = { 'engagement-research': 'engagement-rosearch' };
+const pal = palettes[slug] || palettes[SLUG_ALIAS[slug]];
+if (!pal) fail('unknown_slug', slug);
+if (!pal.orn || !pal.kicker || !pal.line1) fail('incomplete_palette', slug);
+/* تصميم متعلّم «محتاج مراجعة بصرية» (خلفية فاتحة على قالب غامق) ميتعملوش ريل
+   للعميل غير بموافقة صريحة: ALLOW_REVIEW=1 */
+if (pal.needs_review && process.env.ALLOW_REVIEW !== '1') {
+  fail('needs_visual_review', slug + ' — ' + (pal.review_reason || ''));
+}
+
+const data = {
+  names, kicker: pal.kicker, line1: pal.line1,
+  line2: when, line3: venue,
+  c1: pal.c1, c2: pal.c2, orn: pal.orn, detOffset: 0,
+  light: !!pal.light_theme, lightEnd: (pal.measured && pal.measured.bottom) || '#b79e9a',
+};
+fs.mkdirSync(outDir, { recursive: true });
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zg-reel-'));
+const dataPath = path.join(tmp, 'data.json');
+fs.writeFileSync(dataPath, JSON.stringify(data), { mode: 0o600 });
+
+const run = (cmd, args, label) => new Promise((res, rej) => {
+  const p = spawn(cmd, args, { stdio: ['ignore', 'inherit', 'inherit'] });
+  p.on('exit', c => c === 0 ? res() : rej(new Error(label + ' exit ' + c)));
+  p.on('error', e => rej(new Error(label + ' ' + e.message)));
+});
+
+const framesDir = path.join(tmp, 'frames');
+await run(process.execPath, [path.join(HERE, 'render-motion.mjs'), dataPath, framesDir, String(FPS), String(DUR)], 'render');
+const nFrames = fs.readdirSync(framesDir).filter(f => f.endsWith('.jpg')).length;
+if (nFrames !== FPS * DUR) fail('frame_count', String(nFrames));
+
+const main = path.join(outDir, 'reel.mp4');
+const small = path.join(outDir, 'reel-720.mp4');
+const poster = path.join(outDir, 'reel-poster.jpg');
+await run('ffmpeg', ['-y', '-v', 'error', '-framerate', String(FPS), '-i', path.join(framesDir, 'f%04d.jpg'),
+  '-c:v', 'libx264', '-crf', '23', '-preset', 'medium', '-pix_fmt', 'yuv420p',
+  '-vf', 'scale=1080:1920', '-movflags', '+faststart', '-an', main], 'encode_main');
+await run('ffmpeg', ['-y', '-v', 'error', '-framerate', String(FPS), '-i', path.join(framesDir, 'f%04d.jpg'),
+  '-c:v', 'libx264', '-crf', '26', '-preset', 'medium', '-pix_fmt', 'yuv420p',
+  '-vf', 'scale=720:1280', '-movflags', '+faststart', '-an', small], 'encode_720');
+fs.copyFileSync(path.join(framesDir, 'f' + String(Math.round(FPS * 6)).padStart(4, '0') + '.jpg'), poster);
+fs.rmSync(tmp, { recursive: true, force: true });
+
+console.log(JSON.stringify({
+  ok: true, job_id: jobId, slug, frames: nFrames, dur: DUR, fps: FPS,
+  main_bytes: fs.statSync(main).size, small_bytes: fs.statSync(small).size, poster_bytes: fs.statSync(poster).size,
+  palette_needs_review: !!pal.needs_review, review_reason: pal.review_reason || '',
+}));
