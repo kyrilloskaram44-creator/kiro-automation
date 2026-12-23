@@ -1,0 +1,27 @@
+name: usd-egp
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 7 * * *'
+permissions:
+  contents: write
+  
+jobs:
+  rate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: هات سعر الدولار
+        run: |
+          RATE=$(curl -s "https://open.er-api.com/v6/latest/USD" | jq -r '.rates.EGP')
+          if [ -z "$RATE" ] || [ "$RATE" = "null" ]; then echo "مفيش سعر راجع"; exit 1; fi
+          echo "RATE=$(printf "%.2f" "$RATE")" >> "$GITHUB_ENV"
+      - name: ابعت تيليجرام
+        run: |
+          LIMIT=54
+          if awk "BEGIN{exit !($RATE > $LIMIT)}"; then
+            TEXT="تنبيه: الدولار عدى $LIMIT، دلوقتي $RATE جنيه"
+          else
+            TEXT="الدولار النهاردة $RATE جنيه، وتحت الـ$LIMIT"
+          fi
+          curl -s "https://api.telegram.org/bot${{ secrets.TELEGRAM_TOKEN }}/sendMessage" --data-urlencode "chat_id=${{ secrets.TELEGRAM_CHAT }}" --data-urlencode "text=$TEXT"
