@@ -1,0 +1,144 @@
+name: Render sample reels
+run-name: Samples · ${{ inputs.slugs }}
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: 'Comma-separated design slugs'
+        required: true
+        default: 'wedding-elevator,wedding-mashrabiya,birthday-men-blackgold'
+      names:
+        description: 'Comma-separated names lines (same order as slugs)'
+        required: false
+        default: 'كريم ونهى,مصطفى ودينا,عمر'
+      when:
+        description: 'Date/time line shown on the invitation'
+        required: false
+        default: 'الجمعة ١٩ مارس ٢٠٢٧ · ٨ مساءً'
+      venue:
+        description: 'Venue line'
+        required: false
+        default: 'قاعة ياسين جاردن — الإسكندرية'
+      date_iso:
+        description: 'Countdown target, ISO with offset'
+        required: false
+        default: '2027-03-19T20:00:00+02:00'
+      mode:
+        description: 'delivery (client copy, no buy CTAs) or marketing (keeps the buy button)'
+        required: false
+        default: 'delivery'
+      style:
+        description: 'invite (the invitation IS the reel: no badge, no countdown, no end card, no zoom) or brand (old look)'
+        required: false
+        default: 'invite'
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        shell: bash
+        env:
+          SLUGS: ${{ inputs.slugs }}
+          NAMES: ${{ inputs.names }}
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+          const slugs = (process.env.SLUGS || "").split(",").map(s => s.trim()).filter(Boolean);
+          const names = (process.env.NAMES || "").split(",").map(s => s.trim());
+          if (!slugs.length) { console.error("no slugs given"); process.exit(1); }
+          const include = slugs.map((slug, i) => ({ slug, names: names[i] || "" }));
+          console.log("matrix=" + JSON.stringify({ include }));
+          ' >> "$GITHUB_OUTPUT"
+  render:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Check out template and renderer
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 22
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check runner tools
+        run: |
+          google-chrome --version
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffprobe -version | sed -n '1p'
+      - name: Fetch the design files from the live site
+        shell: bash
+        env:
+          SLUG: ${{ matrix.slug }}
+          SITE: https://www.zaghroota.workers.dev
+        run: |
+          set -euo pipefail
+          mkdir -p site/d
+          get() {
+            curl -fsSL --retry 3 --retry-delay 2 --max-time 30 -o "$2" "$1"
+            if [ ! -s "$2" ]; then echo "empty: $1" >&2; exit 1; fi
+          }
+          # صفحة التصميم بترجع ٣٠٧ على /d/<slug>.html → /d/<slug>، فبنمشي الريدایركت
+          get "$SITE/d/$SLUG" "site/d/$SLUG.html"
+          for f in invite.js zg-mobile.css zg-rsvp.js zg-guest.js zg-assistant.js; do
+            get "$SITE/$f" "site/$f"
+          done
+          ls -l site site/d
+
+      - name: Render the reel
+        shell: bash
+        env:
+          SLUG: ${{ matrix.slug }}
+          NAMES: ${{ matrix.names }}
+          WHEN: ${{ inputs.when }}
+          VENUE: ${{ inputs.venue }}
+          DATE_ISO: ${{ inputs.date_iso }}
+          MODE: ${{ inputs.mode }}
+          ZG_STYLE: ${{ inputs.style }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          node --input-type=module -e '
+          import fs from "node:fs";
+          const slug = process.env.SLUG;
+          const order = {
+            job_id: "sample-" + slug.replace(/[^A-Za-z0-9_-]/g, "-"),
+            slug,
+            names: process.env.NAMES || "",
+            when: process.env.WHEN || "",
+            venue: process.env.VENUE || "",
+            date_iso: process.env.DATE_ISO || "",
+            mode: process.env.MODE === "marketing" ? "marketing" : "delivery"
+          };
+          const p = process.env.RUNNER_TEMP + "/order-" + order.job_id + ".json";
+          fs.writeFileSync(p, JSON.stringify(order));
+          console.log("order:", JSON.stringify(order));
+          fs.writeFileSync(process.env.RUNNER_TEMP + "/order-path.txt", p);
+          '
+          node render-reel.mjs "$(cat "$RUNNER_TEMP/order-path.txt")" out/reel.mp4
+          ffmpeg -v error -y -i out/reel.mp4 -vf scale=480:848:flags=lanczos -c:v libx264 -preset medium -crf 23 -movflags +faststart -an out/reel-480x848.mp4
+          ffprobe -v error -show_entries stream=width,height -show_entries format=duration -of default=nw=1 out/reel-480x848.mp4
+      - name: Upload the three files
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-${{ matrix.slug }}
+          path: |
+            out/reel.mp4
+            out/reel-720.mp4
+            out/reel-poster.jpg
+            out/reel-480x848.mp4
+          if-no-files-found: error
+          retention-days: 14
