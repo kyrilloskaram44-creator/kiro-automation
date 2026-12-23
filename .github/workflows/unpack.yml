@@ -1,10 +1,9 @@
-# وركفلو مؤقت: بيفك ملف seed.zip ويحط الملفات في مكانها وبعدها بيمسح نفسه.
+# وركفلو مؤقت: بيفك ملف seed.zip ويحط الملفات في مكانها. بيتشال بعد ما يخلص.
 name: unpack-seed
 on:
   workflow_dispatch:
 permissions:
   contents: write
-  workflows: write
 jobs:
   unpack:
     runs-on: ubuntu-24.04
@@ -16,9 +15,9 @@ jobs:
           set -euo pipefail
           git config user.name "kiro-automation"
           git config user.email "kyrilloskaram44-creator@users.noreply.github.com"
-          unzip -o seed.zip -d .
+          # ملفات الوركفلو مش بتتضاف من هنا (توكن الوركفلو مش مسموح له بملفات .github/workflows)
+          unzip -o seed.zip -d . -x '.github/workflows/*'
           rm -f seed.zip
-          rm -f .github/workflows/unpack.yml
           git add -A
-          git commit -m "الملفات كاملة: الوركفلو والريندرر (من غير أسرار)"
+          git commit -m "الريندرر والأصول (الوركفلو بتتضاف من الواجهة)"
           git push
