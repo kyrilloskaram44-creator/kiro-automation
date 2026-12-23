@@ -1,0 +1,104 @@
+# حارس الموقع — أول أتمتة مجدولة، من غير أي سر أو كارت.
+# الفكرة نفس فكرة n8n: مُشغّل (cron) → خطوات → بيانات داخلة/خارجة → تقرير.
+name: حارس الموقع
+run-name: حارس الموقع — ${{ github.event_name == 'schedule' && 'تلقائي' || 'يدوي' }}
+
+on:
+  schedule:
+    # كل يوم ٧:٠٠ صباحًا UTC = ٩:٠٠ صباحًا بتوقيت القاهرة في الشتاء (جيت هاب بيحسب بـUTC)
+    - cron: '0 7 * * *'
+    # ميعاد تاني احتياطي: جدولة جيت هاب مش مضمونة على الدقيقة (بتتأخر وقت الزحمة،
+    # وساعات أول يوم للـcron مايشتغلش) — فبنحط ميعاد تاني بدقايق مش ٠
+    # ١٥:١٧ UTC = ٥:١٧ مساءً بتوقيت القاهرة، عشان لو الأول فات يلحق التاني
+    - cron: '17 15 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: site-guard
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: ١) فحص الصفحات وبوابة الفيديو
+        id: checks
+        shell: bash
+        run: |
+          set -uo pipefail
+          SITE="https://www.zaghroota.workers.dev"
+          fail=0
+          : > /tmp/report.md
+          {
+            echo "| الفحص | المسار | الكود | الزمن | النتيجة |"
+            echo "|---|---|---|---|---|"
+          } >> /tmp/report.md
+
+          check() {
+            label="$1"; path="$2"; exp="$3"; marker="${4:-}"
+            res=$(curl -sL --max-time 20 -o /tmp/body.txt -w '%{http_code} %{time_total}' "$SITE$path") || res="000 0"
+            code="${res%% *}"; secs="${res##* }"
+            ms=$(awk "BEGIN{printf \"%.0f\", ${secs}*1000}")
+            mark="✅"
+            if [ "$code" != "$exp" ]; then mark="❌"; fail=$((fail+1)); fi
+            if [ -n "$marker" ] && ! grep -qF -- "$marker" /tmp/body.txt 2>/dev/null; then mark="❌"; fail=$((fail+1)); fi
+            printf '| %s | `%s` | %s | %s ms | %s |\n' "$label" "$path" "$code" "$ms" "$mark" >> /tmp/report.md
+            printf '%-30s %-38s %s  %6s ms  %s\n' "$label" "$path" "$code" "$ms" "$mark"
+          }
+
+          echo "— صفحات الموقع —"
+          check "الصفحة الرئيسية"      "/"            200 "زغرودة"
+          check "مكتبة التصاميم"       "/designs"     200 "تصاميم زغرودة"
+          check "صفحة الطلب"           "/order"       200 "اطلب دعوتك"
+          check "متابعة الطلب"         "/track"       200 "تابع طلبك"
+          check "حالة الشغل"           "/status"      200 "حالة شغل زغرودة"
+          check "المقر"                "/office/hq"   200 "المقر"
+          check "الخصوصية"             "/privacy"     200 "الخصوصية"
+
+          echo
+          echo "— بوابة الفيديو (الفيديو المقفول لازم يرجّع ٤٠٤) —"
+          check "فيديو مش معتمد"        "/v/REEL-WEDDING-CHANDELIER.mp4" 404 ""
+          check "فيديو برقم مش موجود"   "/v/NOT-A-REAL-ID.mp4"            404 ""
+          check "حالة الفيديو للعميل"   "/api/vstate?id=REEL-WEDDING-CHANDELIER" 200 '"state":"none"'
+
+          echo "FAIL=$fail" >> "$GITHUB_OUTPUT"
+          echo
+          echo "إجمالي المشاكل: $fail"
+
+      - name: ٢) التقرير (الملخص + Issue لو فيه مشكلة)
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          FAIL: ${{ steps.checks.outputs.FAIL }}
+        run: |
+          set -uo pipefail
+          today=$(TZ=Africa/Cairo date '+%Y-%m-%d %H:%M')
+          {
+            echo "## حارس الموقع — $today (القاهرة)"
+            echo
+            cat /tmp/report.md 2>/dev/null || echo "_مفيش تقرير: خطوة الفحص ماكملتش._"
+            echo
+            if [ "${FAIL:-1}" = "0" ]; then
+              echo "**النتيجة: كل حاجة تمام ✅**"
+            else
+              echo "**النتيجة: فيه ${FAIL} مشكلة ❌ — اتفتح Issue بالتقرير ده.**"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${FAIL:-1}" != "0" ]; then
+            jq -n --arg t "🚨 حارس الموقع: ${FAIL} مشكلة — $today" --arg b "$(cat /tmp/report.md)" \
+              '{title:$t, body:$b}' > /tmp/issue.json
+            curl -sS -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/issues" \
+              --data-binary @/tmp/issue.json | jq -r '"issue: " + (.html_url // .message)'
+            exit 1
+          fi
