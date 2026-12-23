@@ -1,0 +1,99 @@
+name: Render Zaghroota reel
+run-name: Reel ${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: 'Order id (L…) — or local-… for a sample that is only kept as an artifact'
+        required: true
+        type: string
+      order_json:
+        description: 'Order JSON, single line: {job_id, slug, names, when, venue}'
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out template and renderer
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 22
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check runner tools
+        run: |
+          google-chrome --version
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | sed -n '1,2p'
+      - name: Render the reel (motion template, 10s, 1080x1920)
+        shell: bash
+        env:
+          ORDER_JSON: ${{ inputs.order_json }}
+          REQUEST_ID: ${{ inputs.request_id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          order_file="$RUNNER_TEMP/zaghroota-order.json"
+          trap 'rm -f "$order_file"' EXIT
+          printf '%s' "$ORDER_JSON" > "$order_file"
+          unset ORDER_JSON
+          node --input-type=module - "$order_file" <<'JS'
+          import fs from 'node:fs';
+          const fail = (m) => { console.error('INVALID_ORDER: ' + m); process.exit(2); };
+          const raw = fs.readFileSync(process.argv[2], 'utf8');
+          if (Buffer.byteLength(raw) > 4096) fail('too long');
+          let o; try { o = JSON.parse(raw); } catch { fail('not json'); }
+          if (!/^[A-Za-z0-9_-]{1,64}$/.test(process.env.REQUEST_ID)) fail('bad request_id');
+          if (o?.job_id !== process.env.REQUEST_ID) fail('job_id mismatch');
+          if (!o?.slug || !o?.names || !o?.when || !o?.venue) fail('missing field');
+          JS
+          node reel/build-reel.mjs "$order_file" out
+          ls -l out
+      - name: Keep the sample reel as a workflow artifact
+        if: startsWith(inputs.request_id, 'local-')
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-${{ inputs.request_id }}
+          path: |
+            out/reel.mp4
+            out/reel-720.mp4
+            out/reel-poster.jpg
+          retention-days: 3
+      - name: Upload the three files to the site (GitHub OIDC, no shared secret)
+        if: ${{ !startsWith(inputs.request_id, 'local-') }}
+        id: upload
+        shell: bash
+        env:
+          ORDER_ID: ${{ inputs.request_id }}
+          SITE_BASE: https://www.zaghroota.workers.dev
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -sS --fail-with-body \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=zaghroota-upload" | jq -r '.value')
+          if [ -z "$TOKEN" ] || [ "$TOKEN" = "null" ]; then echo "no OIDC token"; exit 1; fi
+          post() {
+            curl -sS --fail-with-body -X POST \
+              -H "Authorization: Bearer ${TOKEN}" \
+              -H "Content-Type: $2" \
+              --data-binary @"$1" \
+              "${SITE_BASE}/upload?id=${ORDER_ID}&kind=$3"
+          }
+          main_json=$(post out/reel.mp4 video/mp4 main)
+          echo "main: ${main_json}"
+          url=$(printf '%s' "$main_json" | jq -r '.url // empty')
+          if [ -z "$url" ]; then echo "no url in the upload response"; exit 1; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          post out/reel-720.mp4 video/mp4 720
+          post out/reel-poster.jpg image/jpeg poster
