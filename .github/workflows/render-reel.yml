@@ -36,6 +36,30 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
           ffmpeg -version | sed -n '1,2p'
+      - name: Fetch design data (at runtime — not stored in this repo)
+        shell: bash
+        env:
+          PALETTES_TOKEN: ${{ secrets.ZAGHROOTA_PALETTES_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dest="$RUNNER_TEMP/palettes.json"
+          ok=0
+          for base in https://www.zaghroota.workers.dev https://zgs.zaghroota.workers.dev; do
+            url="$base/reel/palettes.json"
+            code=$(curl -sS -o "$dest.tmp" -w '%{http_code}' -H "x-zg-token: ${PALETTES_TOKEN}" "$url" || true)
+            if [ "$code" = "200" ] && node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(!p||typeof p!=="object"||!Object.keys(p).length)process.exit(1)' "$dest.tmp"; then
+              mv "$dest.tmp" "$dest"
+              ok=1
+              echo "design data: $url ($(wc -c <"$dest") bytes)"
+              break
+            fi
+            echo "design data miss: $url -> $code"
+          done
+          rm -f "$dest.tmp"
+          if [ "$ok" != "1" ]; then echo "could not fetch design data"; exit 1; fi
+          echo "PALETTES_FILE=$dest" >> "$GITHUB_ENV"
+
       - name: Render the reel (motion template, 10s, 1080x1920)
         shell: bash
         env:

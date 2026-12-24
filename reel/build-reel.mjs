@@ -23,7 +23,11 @@ if (!names || names.length > 60) fail('bad_names');
 if (!when || when.length > 60) fail('bad_when');
 if (!venue || venue.length > 90) fail('bad_venue');
 
-const palettes = JSON.parse(fs.readFileSync(path.join(HERE, 'palettes.json'), 'utf8'));
+/* بيانات التصميمات مش في الريبو: الوركفلو بيجيبها وقت التشغيل ويحط مسارها في PALETTES_FILE.
+   لو المتغير مش موجود (تشغيل محلي) بنقرا نسخة محلية جانب الريندرر. */
+const palettesPath = process.env.PALETTES_FILE || path.join(HERE, 'palettes.json');
+if (!fs.existsSync(palettesPath)) fail('missing_palettes', palettesPath);
+const palettes = JSON.parse(fs.readFileSync(palettesPath, 'utf8'));
 /* السلاج ده اتصحّح اسمه على الموقع والشيت (engagement-rosearch → engagement-research).
    بنقبل الاسمين عشان الأوردرات القديمة بالاسم الغلط متتكسرش. */
 const SLUG_ALIAS = { 'engagement-research': 'engagement-rosearch' };
