@@ -32,9 +32,10 @@ jobs:
         run: |
           google-chrome --version
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends ffmpeg
+            timeout 180 sudo apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=1 update -qq || true
+            timeout 180 sudo apt-get install -y --no-install-recommends ffmpeg || true
           fi
+          command -v ffmpeg >/dev/null || { echo "ffmpeg missing — stopping instead of hanging"; exit 1; }
           ffmpeg -version | sed -n '1,2p'
       - name: Fetch design data (at runtime — not stored in this repo)
         shell: bash
