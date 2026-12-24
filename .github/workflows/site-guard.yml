@@ -45,8 +45,10 @@ jobs:
             code="${res%% *}"; secs="${res##* }"
             ms=$(awk "BEGIN{printf \"%.0f\", ${secs}*1000}")
             mark="✅"
-            if [ "$code" != "$exp" ]; then mark="❌"; fail=$((fail+1)); fi
-            if [ -n "$marker" ] && ! grep -qF -- "$marker" /tmp/body.txt 2>/dev/null; then mark="❌"; fail=$((fail+1)); fi
+            if [ "$code" != "$exp" ]; then mark="❌"; fi
+            if [ -n "$marker" ] && ! grep -qF -- "$marker" /tmp/body.txt 2>/dev/null; then mark="❌"; fi
+            # المشكلة بتتحسب مرة واحدة للفحص، مش مرة للكود ومرة للماركر
+            if [ "$mark" = "❌" ]; then fail=$((fail+1)); fi
             printf '| %s | `%s` | %s | %s ms | %s |\n' "$label" "$path" "$code" "$ms" "$mark" >> /tmp/report.md
             printf '%-30s %-38s %s  %6s ms  %s\n' "$label" "$path" "$code" "$ms" "$mark"
           }
@@ -64,7 +66,10 @@ jobs:
           echo "— بوابة الفيديو (الفيديو المقفول لازم يرجّع ٤٠٤) —"
           check "فيديو مش معتمد"        "/v/REEL-WEDDING-CHANDELIER.mp4" 404 ""
           check "فيديو برقم مش موجود"   "/v/NOT-A-REAL-ID.mp4"            404 ""
-          check "حالة الفيديو للعميل"   "/api/vstate?id=REEL-WEDDING-CHANDELIER" 200 '"state":"none"'
+          # /api/vstate بقى بيطلب توكن الأوردر (حالة الفيديو مش معلومة عامة) —
+          # فالمتوقع بدون توكن ٤٠١. لو رجّع ٢٠٠ يبقى البوابة اتفتحت بالغلط.
+          check "حالة الفيديو بدون توكن"  "/api/vstate?id=REEL-WEDDING-CHANDELIER" 401 ""
+          check "حالة فيديو برقم غير صالح" "/api/vstate?id=xx"                     200 '"state":"none"'
 
           echo "FAIL=$fail" >> "$GITHUB_OUTPUT"
           echo
