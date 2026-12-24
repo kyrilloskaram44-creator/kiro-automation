@@ -102,12 +102,8 @@ jobs:
         env:
           ORDER_ID: ${{ inputs.request_id }}
           SITE_BASE: https://www.zaghroota.workers.dev
-          ORDER_JSON: ${{ inputs.order_json }}
         run: |
           set -euo pipefail
-          QS=""
-          case "$ORDER_JSON" in *'"test":1'*|*'"test": 1'*) QS="&test=1";; esac
-          case "$ORDER_JSON" in *تجربة*|*TEST*) QS="&test=1";; esac
           TOKEN=$(curl -sS --fail-with-body \
             -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=zaghroota-upload" | jq -r '.value')
@@ -117,7 +113,7 @@ jobs:
               -H "Authorization: Bearer ${TOKEN}" \
               -H "Content-Type: $2" \
               --data-binary @"$1" \
-              "${SITE_BASE}/upload?id=${ORDER_ID}&kind=$3${QS}"
+              "${SITE_BASE}/upload?id=${ORDER_ID}&kind=$3"
           }
           main_json=$(post out/reel.mp4 video/mp4 main)
           echo "main: ${main_json}"
