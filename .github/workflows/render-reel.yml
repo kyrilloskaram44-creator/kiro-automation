@@ -121,3 +121,20 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
           post out/reel-720.mp4 video/mp4 720
           post out/reel-poster.jpg image/jpeg poster
+
+      - name: Report a failed render to the site
+        if: failure()
+        shell: bash
+        env:
+          ORDER_ID: ${{ inputs.request_id }}
+          SITE_BASE: https://www.zaghroota.workers.dev
+        run: |
+          set -uo pipefail
+          case "$ORDER_ID" in local-*) echo "local sample — nothing to report"; exit 0;; esac
+          TOKEN=$(curl -sS --fail-with-body \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=zaghroota-upload" | jq -r '.value')
+          if [ -z "$TOKEN" ] || [ "$TOKEN" = "null" ]; then echo "no OIDC token"; exit 0; fi
+          body=$(jq -nc --arg id "$ORDER_ID" --arg r "workflow failed" '{id:$id,reason:$r}')
+          curl -sS -X POST -H "Authorization: Bearer ${TOKEN}" -H 'content-type: application/json' \
+            --data "$body" "${SITE_BASE}/api/reelfail" || true
