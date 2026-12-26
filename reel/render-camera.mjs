@@ -158,7 +158,13 @@ async function loadAndVerify() {
   if (!b || !b.after || !b.after.hasNames) { await sleep(700); b = await runBind(); }
   await ev(`(() => { try { window.__zgEvent = new Date(${JSON.stringify(EVENT_ISO)}); } catch(e){} try { window.__zgFreezeNow = Date.now(); Date.now = function(){ return window.__zgFreezeNow; }; try { if (typeof updateCountdown === 'function') updateCountdown(); } catch(e){} try { if (typeof countdown === 'function') countdown(); } catch(e){} } catch(e){} return 1; })()`);
   await sleep(1300);
-  const cd = await ev(`(() => { const g=id=>{const e=document.getElementById(id);return e?String(e.textContent).trim():null;}; const rem=${eventMs} - Date.now(); const num=x=>Number(String(x||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,''))||0; const t=[g('days'),g('hours'),g('minutes'),g('seconds')]; const e=[Math.floor(rem/86400000),Math.floor(rem/3600000)%24,Math.floor(rem/60000)%60,Math.floor(rem/1000)%60]; return { tiles:t, tilesNum:t.map(num), expect:e, ok:t.map(num).every((v,i)=>v===e[i]), remSec:Math.floor(rem/1000) }; })()`);
+  const cd = await ev(`(() => { const g=id=>{const e=document.getElementById(id);return e?String(e.textContent).trim():null;}; const rem=${eventMs} - Date.now(); const num=x=>Number(String(x||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,''))||0; const t=[g('days'),g('hours'),g('minutes'),g('seconds')]; const e=[Math.floor(rem/86400000),Math.floor(rem/3600000)%24,Math.floor(rem/60000)%60,Math.floor(rem/1000)%60]; /* بعض التصميمات عندها ٣ خانات (يوم/ساعة/دقيقة) من غير ثواني — بنقارن اللي موجود بس */
+    var present=t.map(function(v){return v!=null&&String(v).trim()!=='';});
+    var idx=[]; for(var i=0;i<4;i++) if(present[i]) idx.push(i);
+    var smallest=idx.length?idx[idx.length-1]:-1;
+    /* أصغر خانة معروضة بتسمح بفارق دقيقة واحدة (التقريب)، والباقي لازم يطابق بالظبط */
+    var ok=idx.length>0 && idx.every(function(i){ var d=Math.abs(num(t[i])-e[i]); return i===smallest ? d<=1 : d===0; });
+    return { tiles:t, tilesNum:t.map(num), expect:e, present:present, ok:ok, remSec:Math.floor(rem/1000) }; })()`);
   /* فحص الخطوط: أي حرف/أيقونة مش بتترسم (tofu) = فشل الرندر */
   const glyphs = await ev(`(() => {
     const cv = document.createElement('canvas'); cv.width = 72; cv.height = 72;
@@ -583,9 +589,11 @@ if (missing2.length) fail('missing glyphs in final state (tofu): ' + JSON.string
 
 /* العدّاد لازم يكون ثابت من أول فريم لآخر فريم */
 const cdEnd = await ev(`(() => { const g=id=>{const e=document.getElementById(id);return e?String(e.textContent).trim():null;}; return { tiles:[g('days'),g('hours'),g('minutes'),g('seconds')] }; })()`);
+/* المقارنة بين أول وآخر فريم بتتم على الخانات اللي موجودة فعلاً */
 const cdStart = (pass.seen && pass.seen.countdown) ? pass.seen.countdown : null;
 console.log('COUNTDOWN ' + JSON.stringify({ start: cdStart && cdStart.tiles, startNum: cdStart && cdStart.tilesNum, expect: cdStart && cdStart.expect, end: cdEnd && cdEnd.tiles }));
-if (cdStart && JSON.stringify(cdStart.tiles) !== JSON.stringify(cdEnd.tiles)) fail('countdown changed during capture: ' + JSON.stringify({ start: cdStart.tiles, end: cdEnd.tiles }));
+const cdPick = (a) => (a || []).filter(v => v != null && String(v).trim() !== '');
+if (cdStart && JSON.stringify(cdPick(cdStart.tiles)) !== JSON.stringify(cdPick(cdEnd.tiles))) fail('countdown changed during capture: ' + JSON.stringify({ start: cdStart.tiles, end: cdEnd.tiles }));
 
 /* تحقق أخير: القيم ظاهرة في الفيديو (نص الصفحة في آخر لحظة) */
 const finalSeen = await ev(`(() => { const t=(document.body.innerText||'').replace(/\\s+/g,' '); return { names: t.indexOf(${JSON.stringify(names)})>=0, date: t.indexOf(${JSON.stringify((when.split('·')[0]||'').trim())})>=0, venue: t.indexOf(${JSON.stringify(venue)})>=0, cards: document.querySelectorAll('#stage .card.on').length }; })()`);
