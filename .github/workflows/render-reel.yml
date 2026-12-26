@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       order_json:
-        description: 'Order JSON, single line: {job_id, slug, names, when, venue}'
+        description: 'Order JSON, single line: {job_id, slug, names, when, venue, date_iso}'
         required: true
         type: string
 permissions:
@@ -32,36 +32,11 @@ jobs:
         run: |
           google-chrome --version
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            timeout 180 sudo apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=1 update -qq || true
-            timeout 180 sudo apt-get install -y --no-install-recommends ffmpeg || true
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-          command -v ffmpeg >/dev/null || { echo "ffmpeg missing — stopping instead of hanging"; exit 1; }
           ffmpeg -version | sed -n '1,2p'
-      - name: Fetch design data (at runtime — not stored in this repo)
-        shell: bash
-        env:
-          PALETTES_TOKEN: ${{ secrets.ZAGHROOTA_PALETTES_TOKEN }}
-        run: |
-          set -euo pipefail
-          umask 077
-          dest="$RUNNER_TEMP/palettes.json"
-          ok=0
-          for base in https://www.zaghroota.workers.dev https://zgs.zaghroota.workers.dev; do
-            url="$base/reel/palettes.json"
-            code=$(curl -sS -o "$dest.tmp" -w '%{http_code}' -H "x-zg-token: ${PALETTES_TOKEN}" "$url" || true)
-            if [ "$code" = "200" ] && node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(!p||typeof p!=="object"||!Object.keys(p).length)process.exit(1)' "$dest.tmp"; then
-              mv "$dest.tmp" "$dest"
-              ok=1
-              echo "design data: $url ($(wc -c <"$dest") bytes)"
-              break
-            fi
-            echo "design data miss: $url -> $code"
-          done
-          rm -f "$dest.tmp"
-          if [ "$ok" != "1" ]; then echo "could not fetch design data"; exit 1; fi
-          echo "PALETTES_FILE=$dest" >> "$GITHUB_ENV"
-
-      - name: Render the reel (motion template, 10s, 1080x1920)
+      - name: Render the reel (camera on the real design, 10s, 1080x1920)
         shell: bash
         env:
           ORDER_JSON: ${{ inputs.order_json }}
@@ -73,18 +48,29 @@ jobs:
           trap 'rm -f "$order_file"' EXIT
           printf '%s' "$ORDER_JSON" > "$order_file"
           unset ORDER_JSON
+          # التحقق من المدخلات: أي تاريخ ناقص أو غلط بيوقف الريندر هنا قبل أي تصوير
           node --input-type=module - "$order_file" <<'JS'
           import fs from 'node:fs';
+          import { parseEvent, assertRenderable, whenLine, dateLine, countdown } from './reel/reel-rules.mjs';
           const fail = (m) => { console.error('INVALID_ORDER: ' + m); process.exit(2); };
           const raw = fs.readFileSync(process.argv[2], 'utf8');
           if (Buffer.byteLength(raw) > 4096) fail('too long');
           let o; try { o = JSON.parse(raw); } catch { fail('not json'); }
           if (!/^[A-Za-z0-9_-]{1,64}$/.test(process.env.REQUEST_ID)) fail('bad request_id');
           if (o?.job_id !== process.env.REQUEST_ID) fail('job_id mismatch');
-          if (!o?.slug || !o?.names || !o?.when || !o?.venue) fail('missing field');
+          if (!o?.slug || !o?.venue) fail('missing field: slug/venue');
+          if (!o?.date && !o?.date_iso) fail('missing field: date (تاريخ المناسبة مطلوب للعدّاد)');
+          let ev;
+          try { ev = parseEvent(o); assertRenderable(ev); }
+          catch (e) { fail(String(e.code || 'REEL_INVALID_DATE') + ': ' + e.message); }
+          console.log('ORDER_OK ' + JSON.stringify({ event: ev.toISOString(), when: whenLine(ev), date: dateLine(ev), countdown: countdown(new Date(), ev) }));
           JS
-          node reel/build-reel.mjs "$order_file" out
+          node reel/render-camera.mjs "$order_file" out/reel.mp4
+          ffmpeg -v error -y -i out/reel.mp4 -vf scale=720:1280 -c:v libx264 -pix_fmt yuv420p -movflags +faststart out/reel-720.mp4
+          ffmpeg -v error -y -i out/reel.mp4 -frames:v 1 out/reel-poster.jpg
           ls -l out
+          ffprobe -v error -show_entries format=duration -show_entries stream=nb_frames,width,height -of default=nw=1 out/reel.mp4
+          md5sum out/reel.mp4
       - name: Keep the sample reel as a workflow artifact
         if: startsWith(inputs.request_id, 'local-')
         uses: actions/upload-artifact@v4
@@ -102,13 +88,8 @@ jobs:
         env:
           ORDER_ID: ${{ inputs.request_id }}
           SITE_BASE: https://www.zaghroota.workers.dev
-          ORDER_JSON: ${{ inputs.order_json }}
         run: |
           set -euo pipefail
-          # أوردر تجريبي = الرفع بيتعلّم test=1، فالموقع مايبعتش تنبيه على رندر تجريبي
-          QS=""
-          case "$ORDER_JSON" in *'"test":1'*|*'"test": 1'*) QS="&test=1";; esac
-          case "$ORDER_JSON" in *تجربة*|*TEST*) QS="&test=1";; esac
           TOKEN=$(curl -sS --fail-with-body \
             -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=zaghroota-upload" | jq -r '.value')
@@ -118,7 +99,7 @@ jobs:
               -H "Authorization: Bearer ${TOKEN}" \
               -H "Content-Type: $2" \
               --data-binary @"$1" \
-              "${SITE_BASE}/upload?id=${ORDER_ID}&kind=$3${QS}"
+              "${SITE_BASE}/upload?id=${ORDER_ID}&kind=$3"
           }
           main_json=$(post out/reel.mp4 video/mp4 main)
           echo "main: ${main_json}"
@@ -127,20 +108,3 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
           post out/reel-720.mp4 video/mp4 720
           post out/reel-poster.jpg image/jpeg poster
-
-      - name: Report a failed render to the site
-        if: failure()
-        shell: bash
-        env:
-          ORDER_ID: ${{ inputs.request_id }}
-          SITE_BASE: https://www.zaghroota.workers.dev
-        run: |
-          set -uo pipefail
-          case "$ORDER_ID" in local-*) echo "local sample — nothing to report"; exit 0;; esac
-          TOKEN=$(curl -sS --fail-with-body \
-            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=zaghroota-upload" | jq -r '.value')
-          if [ -z "$TOKEN" ] || [ "$TOKEN" = "null" ]; then echo "no OIDC token"; exit 0; fi
-          body=$(jq -nc --arg id "$ORDER_ID" --arg r "workflow failed" '{id:$id,reason:$r}')
-          curl -sS -X POST -H "Authorization: Bearer ${TOKEN}" -H 'content-type: application/json' \
-            --data "$body" "${SITE_BASE}/api/reelfail" || true
