@@ -264,6 +264,36 @@ if (pass.seen.countdown && pass.seen.countdown.ok !== true) fail('countdown mism
 const anyValue = !!(pass.seen.names || pass.seen.venue || (pass.seen.whenLine || pass.seen.when));
 if (!anyValue) fail('order values not on page: ' + JSON.stringify(pass.seen));
 console.log('BIND ' + JSON.stringify(pass.bind));
+/* كشف التصميم قبل التصوير: بنلاقي زر «انطلق/افتح/ابدأ» وبنضغطه كليك ماوس حقيقي،
+   عشان الفيديو يبدأ على الدعوة نفسها مش على شاشة الغلاف. مفيش زر خريطة أو تأكيد حضور بيتدوس. */
+for (let round = 0; round < 3; round++) {
+  const target = await ev(`(() => {
+    const yes=/(انطلق|ابدأ|يلا بينا|دوس هنا|افتح الستارة|افتح الدعوة|افتح الظرف|افتح الختم|افتح الباب|ادخل)/;
+    const no=/(الخريطة|حضور|اطلب|مشاركة|تذكير|نسخة|واتساب|الموسيقى|رجوع)/;
+    const els=Array.from(document.querySelectorAll('button,a,[role=button],[onclick]'));
+    for (const e of els) {
+      const t=(e.innerText||'').replace(/\s+/g,' ').trim();
+      if (!t || t.length>40 || no.test(t) || !yes.test(t)) continue;
+      const r=e.getBoundingClientRect();
+      if (r.width<20 || r.height<10) continue;
+      return { x: Math.round(r.left + r.width/2), y: Math.round(r.top + r.height/2), text: t.slice(0,30) };
+    }
+    return null;
+  })()`);
+  if (!target) { if (round === 0) console.log('REVEAL_CLICKS 0'); break; }
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: target.x, y: target.y, button: 'left', clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: target.x, y: target.y, button: 'left', clickCount: 1 });
+  console.log('REVEAL_CLICK ' + JSON.stringify(target));
+  await sleep(1800);
+}
+
+/* التصميمات اللي على شكل شاشات (deck): كل شاشة بتاخد وقفتها، والانتقال بزر «التالي» */
+const DECK = await ev(`(() => {
+  const secs = Array.from(document.querySelectorAll('section.screen, .screen'));
+  return secs.map((el, i) => ({ i, text: String(el.innerText || el.textContent || '').replace(/\\s+/g,' ').slice(0,400), hidden: !!el.hidden }));
+})()`);
+console.log('DECK ' + JSON.stringify({ n: DECK.length, hidden: DECK.map(d => d.hidden) }));
+
 const before = await measure();
 for (let i = 0; i < 4; i++) { await dragScene(i % 2 ? -130 : 130, 650); }
 await sleep(500);
@@ -436,11 +466,30 @@ const easeInOut = p => p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2
 const easeSoft = p => 0.22 * easeInOut(p) + 0.78 * p;   /* وسط شبه خطّي = سرعة قراية ثابتة، وأطراف ناعمة */
 /* --- جدول الحركة: بلوك بلوك، وكل بلوك بياخد وقفته من reel-rules --- */
 const PAN_END = process.env.ZG_NOPAN === '1' ? 0 : travelEnd;
-const BLOCKS = planBlocks();
-const PLAN = planSchedule(BLOCKS.map(b => ({ data: b.data })));
+const DECK_MODE = Array.isArray(DECK) && DECK.length >= 2;
+let BLOCKS, PLAN;
+if (DECK_MODE) {
+  const wantTxt = [names, WHEN_DATE, WHEN_LINE, venue].filter(Boolean).map(v => String(v).replace(/\s+/g, ' ').trim());
+  const hasOrder = (t) => wantTxt.some(v => v && t.indexOf(v) >= 0);
+  BLOCKS = DECK.map((d, i) => ({ i, y: 0, h: H, data: hasOrder(d.text) }));
+  PLAN = planSchedule(BLOCKS.map(b => ({ data: b.data })));
+} else {
+  BLOCKS = planBlocks();
+  PLAN = planSchedule(BLOCKS.map(b => ({ data: b.data })));
+}
 console.log('PLAN ' + JSON.stringify({ blocks: BLOCKS.map(b => ({ i: b.i, data: b.data, y: b.y, h: b.h })), holds: PLAN.holds, intro: PLAN.intro, outro: PLAN.outro, transition: PLAN.transition, total: PLAN.total, scaled: PLAN.scaled }));
 if (Math.abs(PLAN.total - DUR) > 0.001) fail('schedule total is not exactly ' + DUR + 's: ' + PLAN.total);
 
+const DECK_STEPS = [];
+if (DECK_MODE) {
+  let t = PLAN.intro;
+  DECK_STEPS.push({ t: +t.toFixed(3), sel: '#launch-button', text: '', times: 1 });
+  for (let i = 0; i < BLOCKS.length - 1; i++) {
+    t += PLAN.transition + PLAN.holds[i];
+    DECK_STEPS.push({ t: +t.toFixed(3), sel: 'section.screen:not([hidden]) [data-next], .screen:not([hidden]) [data-next]', text: '', times: 1 });
+  }
+  console.log('DECK_STEPS ' + JSON.stringify(DECK_STEPS));
+}
 function blockTarget(b) {
   const want = b.y + b.h / 2 - H / 2;
   return Math.max(0, Math.min(travelEnd, want));
@@ -501,7 +550,7 @@ screencastOn = true;
 await sleep(300);
 const DRAGS = [{ t: 0.45, dx: 130 }, { t: 1.25, dx: -130 }, { t: 2.05, dx: 130 }, { t: 2.85, dx: -130 }];
 let di = 0;
-const STEPS = JSON.parse(process.env.ZG_CLICKS || '[]');
+const STEPS = (typeof DECK_STEPS !== 'undefined' && DECK_STEPS.length) ? DECK_STEPS : JSON.parse(process.env.ZG_CLICKS || '[]');
 let ci = 0;
 /* بوابة ميزانية العرض في وضع الشرائح: كل حالة ثابتة ومقروءة ≥ ZG_MIN_DWELL، وآخر وقفة ≥ ZG_END_MIN */
 if (process.env.ZG_DECK === '1') {
