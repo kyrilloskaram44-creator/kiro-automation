@@ -209,9 +209,16 @@ async function loadAndVerify() {
           return true;
         })()`);
       } catch (e) { clicked = false; }
-      if (!clicked) break;
+      if (!clicked) {
+        /* العنصر ممكن يظهر بعد أنيميشن الفتح — محاولة تانية قبل ما نستسلم */
+        await sleep(900);
+        try {
+          clicked = revealSeq ? await ev(`(() => { const e = document.querySelector(${JSON.stringify(revealSeq[i])}); if (!e) return false; try { const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false; } catch (err) {} e.click(); return true; })()`) : false;
+        } catch (e) { clicked = false; }
+        if (!clicked) break;
+      }
       cdWalked++;
-      await sleep(450);
+      await sleep(900);
       const has = await ev(`!!document.getElementById('days')`);
       if (has) break;
     }
