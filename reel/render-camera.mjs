@@ -477,7 +477,7 @@ if (DECK_MODE) {
   BLOCKS = planBlocks();
   PLAN = planSchedule(BLOCKS.map(b => ({ data: b.data })));
 }
-console.log('PLAN ' + JSON.stringify({ blocks: BLOCKS.map(b => ({ i: b.i, data: b.data, y: b.y, h: b.h })), holds: PLAN.holds, intro: PLAN.intro, outro: PLAN.outro, transition: PLAN.transition, total: PLAN.total, scaled: PLAN.scaled }));
+console.log('PLAN ' + JSON.stringify({ blocks: BLOCKS.map((b, k) => ({ i: b.i, kind: b.data ? 'data' : 'static', hold: PLAN.holds[k] })), intro: PLAN.intro, outro: PLAN.outro, transition: PLAN.transition, total: PLAN.total, scaled: PLAN.scaled, rule: { data: 2.0, staticMin: 0.7, staticMax: 1.1 } }));
 if (Math.abs(PLAN.total - DUR) > 0.001) fail('schedule total is not exactly ' + DUR + 's: ' + PLAN.total);
 
 const DECK_STEPS = [];

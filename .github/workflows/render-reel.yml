@@ -71,6 +71,13 @@ jobs:
           ls -l out
           ffprobe -v error -show_entries format=duration -show_entries stream=nb_frames,width,height -of default=nw=1 out/reel.mp4
           md5sum out/reel.mp4
+          echo "### ملخص الرندر" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"
+          md5sum out/reel.mp4 out/reel-720.mp4 >> "$GITHUB_STEP_SUMMARY"
+          ls -l out/reel.mp4 out/reel-720.mp4 >> "$GITHUB_STEP_SUMMARY"
+          ffprobe -v error -show_entries format=duration -show_entries stream=nb_frames,width,height -of default=nw=1 out/reel.mp4 >> "$GITHUB_STEP_SUMMARY"
+          echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the sample reel as a workflow artifact
         if: startsWith(inputs.request_id, 'local-')
         uses: actions/upload-artifact@v4

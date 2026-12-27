@@ -175,50 +175,52 @@ export function planSchedule(blocks, opt = {}) {
   const dataCount = blocks.filter((b) => b.data).length;
   const staticCount = n - dataCount;
 
-  const overhead = introMin + outroMin + trans * (n + 1);   /* حركة لكل بلوك + حركة الرجوع */
-  let room = +(dur - overhead).toFixed(3);
+  /* القاعدة الصارمة: بلوك البيانات ٢٫٠٠ بالظبط، البلوك النصي بين ٠٫٧ و١٫١.
+     لو المجموع مش داخل في ١٠ ثواني، اللي بيتقلّص الأول هو الحركة بين البلوكات (أقل حاجة مرئية)،
+     وبعدها الوقفة على التصميم — مش مدة البلوكات. */
+  let dataD = DATA_DWELL, staticD = STATIC_MAX, transD = trans;
   let scaled = false;
 
-  /* بلوكات بيانات العميل ٢ ثانية. البلوكات النصية بتاخد الباقي بين ٠٫٧ و١٫١.
-     لو حتى الحد الأدنى مش داخل، بنقصر بيانات العميل بالعدل — والنتيجة بتتطبع للمراجعة. */
-  let dataD = DATA_DWELL, staticD = STATIC_DWELL;
-  if (dataCount * DATA_DWELL + staticCount * STATIC_MIN > room) {
+  const fit = (dD, sD, tD) => introMin + outroMin + dD * dataCount + sD * staticCount + tD * (n + 1);
+
+  if (fit(dataD, STATIC_MIN, transD) > dur) {
+    /* مش داخل حتى بأقل وقفة نصية: نقلّل الحركة لحد أرضية ٠٫١٠ */
+    const roomForTrans = dur - introMin - outroMin - dataD * dataCount - STATIC_MIN * staticCount;
+    transD = Math.max(0.1, +(roomForTrans / (n + 1)).toFixed(3));
     staticD = STATIC_MIN;
-    dataD = Math.max(0.8, (room - staticCount * STATIC_MIN) / Math.max(1, dataCount));
-    scaled = true;
-  } else if (staticCount > 0) {
-    staticD = Math.min(STATIC_MAX, (room - dataCount * DATA_DWELL) / staticCount);
-    if (staticD < STATIC_MIN) { staticD = STATIC_MIN; scaled = true; }
-  } else {
-    /* كله بيانات: مفيش بلوك نصي يمتص الفرق */
-    dataD = Math.min(DATA_DWELL, room / n);
-    if (dataD < DATA_DWELL) scaled = true;
-  }
-
-  let holds = blocks.map((b) => +((b.data ? dataD : staticD)).toFixed(3));
-  let used = holds.reduce((a, b) => a + b, 0);
-  let spare = +(dur - overhead - used).toFixed(3);
-
-  /* الوقت الفاضل: الأول للوقفة على التصميم كامل (بحد أقصى ثانية)، والباقي للبلوكات */
-  let intro = introMin, outro = outroMin;
-  if (spare > 0) {
-    const toEnds = Math.min(spare, 1.0);
-    intro = +(introMin + toEnds / 2).toFixed(3);
-    outro = +(outroMin + toEnds / 2).toFixed(3);
-    spare = +(spare - toEnds).toFixed(3);
-    if (spare > 0.001) {
-      const add = spare / n;
-      holds = holds.map((h) => +(h + add).toFixed(3));
+    if (fit(dataD, staticD, transD) > dur) {
+      /* لسه مش داخل: ساعتها بس بيانات العميل بتتقلّص، وبنعلّمها scaled */
+      const room = dur - introMin - outroMin - staticCount * STATIC_MIN - transD * (n + 1);
+      dataD = Math.max(0.8, +(room / Math.max(1, dataCount)).toFixed(3));
+      scaled = true;
     }
+  } else if (fit(dataD, STATIC_MAX, transD) <= dur) {
+    staticD = STATIC_MAX;
+  } else {
+    /* الفرق بيتوزع على البلوكات النصية بين ٠٫٧ و١٫١ */
+    const room = dur - introMin - outroMin - dataD * dataCount - transD * (n + 1);
+    staticD = staticCount ? +(Math.min(STATIC_MAX, Math.max(STATIC_MIN, room / staticCount))).toFixed(3) : STATIC_MIN;
   }
 
-  /* ضبط أخير: أي كسر عشري فاضل يتحط على آخر وقفة عشان المجموع يبقى 10.000 بالظبط */
-  const sum = () => intro + outro + holds.reduce((a, b) => a + b, 0) + trans * (n + 1);
-  const fix = +(dur - sum()).toFixed(3);
-  if (fix !== 0) holds[holds.length - 1] = +(holds[holds.length - 1] + fix).toFixed(3);
+  const overhead = introMin + outroMin + transD * (n + 1);
+  let holds = blocks.map((b) => +((b.data ? dataD : staticD)).toFixed(3));
+  const used = +(holds.reduce((a, b) => a + b, 0)).toFixed(3);
 
-  const total = +(intro + outro + holds.reduce((a, b) => a + b, 0) + trans * (n + 1)).toFixed(3);
-  return { holds, intro, outro, transition: trans, total, scaled, dataCount, staticCount };
+  /* الفايض كله للوقفة على التصميم كامل (بداية ونهاية) — البلوكات ما بتتلمسش */
+  let intro = introMin, outro = outroMin;
+  const spare = +(dur - overhead - used).toFixed(3);
+  if (spare > 0) {
+    intro = +(introMin + spare / 2).toFixed(3);
+    outro = +(outroMin + spare / 2).toFixed(3);
+  }
+
+  /* ضبط التقريب الأخير على outro */
+  const sum = () => intro + outro + holds.reduce((a, b) => a + b, 0) + transD * (n + 1);
+  const fix = +(dur - sum()).toFixed(3);
+  if (fix !== 0) outro = +(outro + fix).toFixed(3);
+
+  const total = +(intro + outro + holds.reduce((a, b) => a + b, 0) + transD * (n + 1)).toFixed(3);
+  return { holds, intro, outro, transition: transD, total, scaled, dataCount, staticCount };
 }
 
 export default { DURATION, FPS, arNum, cairoParts, weekdayAr, timeAr, whenLine, dateLine, parseEvent, assertRenderable, countdown, planSchedule };
