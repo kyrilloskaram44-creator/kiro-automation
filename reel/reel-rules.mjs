@@ -189,10 +189,12 @@ export function planSchedule(blocks, opt = {}) {
     transD = Math.max(0.1, +(roomForTrans / (n + 1)).toFixed(3));
     staticD = STATIC_MIN;
     if (fit(dataD, staticD, transD) > dur) {
-      /* لسه مش داخل: ساعتها بس بيانات العميل بتتقلّص، وبنعلّمها scaled */
-      const room = dur - introMin - outroMin - staticCount * STATIC_MIN - transD * (n + 1);
-      dataD = Math.max(0.8, +(room / Math.max(1, dataCount)).toFixed(3));
-      scaled = true;
+      /* مدة بيانات العميل قاعدة مش بتتقلّص: لو الحساب مش داخل، ده خطأ في التخطيط
+         (بلوكات كتير) ولازم يبان بدل ما الفيديو يطلع مخالف. */
+      const need = +(introMin + outroMin + dataD * dataCount + STATIC_MIN * staticCount + transD * (n + 1)).toFixed(3);
+      const e = new Error('REEL_PLAN_OVERFLOW: ' + n + ' blocks (' + dataCount + ' data) need ' + need + 's but the video is ' + dur + 's — merge blocks, do not shorten data');
+      e.code = 'REEL_PLAN_OVERFLOW';
+      throw e;
     }
   } else if (fit(dataD, STATIC_MAX, transD) <= dur) {
     staticD = STATIC_MAX;
