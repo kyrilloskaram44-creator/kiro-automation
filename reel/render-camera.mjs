@@ -261,7 +261,9 @@ let pass = await loadAndVerify();
 console.log('SEEN ' + JSON.stringify(pass.seen));
 if (pass.seen.countdown && pass.seen.countdown.ok !== true) fail('countdown mismatch: ' + JSON.stringify(pass.seen.countdown));
 /* القيم لازم تكون على الصفحة، بس التصميمات اللي مفيهاش خانة أسماء مش بتفشل */
-const anyValue = !!(pass.seen.names || pass.seen.venue || (pass.seen.whenLine || pass.seen.when));
+/* أسماء العميل شرط إلزامي — مش «أي قيمة». دعوة من غير أسماء العروسين مالهاش معنى. */
+if (!pass.seen.names) fail('REEL_NAMES_MISSING: names are not on the page: ' + JSON.stringify(pass.seen));
+const anyValue = !!(pass.seen.venue || (pass.seen.whenLine || pass.seen.when));
 if (!anyValue) fail('order values not on page: ' + JSON.stringify(pass.seen));
 console.log('BIND ' + JSON.stringify(pass.bind));
 /* كشف التصميم قبل التصوير: بنلاقي زر «انطلق/افتح/ابدأ» وبنضغطه كليك ماوس حقيقي،
