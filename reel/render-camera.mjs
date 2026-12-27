@@ -171,13 +171,53 @@ async function loadAndVerify() {
   if (!b || !b.after || !b.after.hasNames) { await sleep(700); b = await runBind(); }
   await ev(`(() => { try { window.__zgEvent = new Date(${JSON.stringify(EVENT_ISO)}); } catch(e){} try { window.__zgFreezeNow = Date.now(); Date.now = function(){ return window.__zgFreezeNow; }; try { if (typeof updateCountdown === 'function') updateCountdown(); } catch(e){} try { if (typeof countdown === 'function') countdown(); } catch(e){} } catch(e){} return 1; })()`);
   await sleep(1300);
-  const cd = await ev(`(() => { const g=id=>{const e=document.getElementById(id);return e?String(e.textContent).trim():null;}; const rem=${eventMs} - Date.now(); const num=x=>Number(String(x||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,''))||0; const t=[g('days'),g('hours'),g('minutes'),g('seconds')]; const e=[Math.floor(rem/86400000),Math.floor(rem/3600000)%24,Math.floor(rem/60000)%60,Math.floor(rem/1000)%60]; /* بعض التصميمات عندها ٣ خانات (يوم/ساعة/دقيقة) من غير ثواني — بنقارن اللي موجود بس */
+  const readCd = () => ev(`(() => { const g=id=>{const e=document.getElementById(id);return e?String(e.textContent).trim():null;}; const rem=${eventMs} - Date.now(); const num=x=>Number(String(x||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,''))||0; const t=[g('days'),g('hours'),g('minutes'),g('seconds')]; const e=[Math.floor(rem/86400000),Math.floor(rem/3600000)%24,Math.floor(rem/60000)%60,Math.floor(rem/1000)%60]; /* بعض التصميمات عندها ٣ خانات (يوم/ساعة/دقيقة) من غير ثواني — بنقارن اللي موجود بس */
     var present=t.map(function(v){return v!=null&&String(v).trim()!=='';});
     var idx=[]; for(var i=0;i<4;i++) if(present[i]) idx.push(i);
     var smallest=idx.length?idx[idx.length-1]:-1;
     /* أصغر خانة معروضة بتسمح بفارق دقيقة واحدة (التقريب)، والباقي لازم يطابق بالظبط */
     var ok=idx.length>0 && idx.every(function(i){ var d=Math.abs(num(t[i])-e[i]); return i===smallest ? d<=1 : d===0; });
     return { tiles:t, tilesNum:t.map(num), expect:e, present:present, ok:ok, remSec:Math.floor(rem/1000) }; })()`);
+  let cd = await readCd();
+  /* بعض التصاميم بتعرض العدّاد جوه كارت/بند مش ظاهر في أول تحميل (زي katb-scroll: بنود
+     بتتبدّل، وengagement-petals: كروت). المصدر فيه الخانات (hasIds) بس الـDOM مش فيه.
+     بدل ما نفشّل تصميم سليم أو نشيل الفحص: نلف على تنقّل التصميم نفسه لحد ما الخانات
+     تظهر، نقرا ونقارن، وبعدين نرجّع الصفحة لحالتها الأولى عشان التصوير يفضل زي ما هو. */
+  let cdWalked = 0;
+  if (SRC_HAS_COUNTDOWN && !cd.present.some(Boolean)) {
+    for (let i = 0; i < 8; i++) {
+      let clicked = false;
+      try {
+        clicked = await ev(`(() => {
+          const cand = [];
+          const sels = ['#next-clause','.next-medallion','[data-next]','.carousel-next','.nav-next','[data-f="next"]','.dots button','.ribbon'];
+          for (const s of sels) { try { document.querySelectorAll(s).forEach(e => cand.push(e)); } catch (e) {} }
+          try { document.querySelectorAll('button,a').forEach(e => { const t = (e.textContent || '') + ' ' + (e.getAttribute('aria-label') || ''); if (/التالي|التالى|تابع|افتح|next|›|»/i.test(t)) cand.push(e); }); } catch (e) {}
+          const vis = cand.find(e => { try { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !e.disabled; } catch (err) { return false; } });
+          if (!vis) return false;
+          vis.click();
+          return true;
+        })()`);
+      } catch (e) { clicked = false; }
+      if (!clicked) break;
+      cdWalked++;
+      await sleep(450);
+      const has = await ev(`!!document.getElementById('days')`);
+      if (has) break;
+    }
+    if (cdWalked) {
+      try { await ev(`(() => { try { window.__zgFreezeNow = Date.now(); Date.now = function(){ return window.__zgFreezeNow; }; try { if (typeof updateCountdown === 'function') updateCountdown(); } catch(e){} try { if (typeof countdown === 'function') countdown(); } catch(e){} } catch(e){} return 1; })()`); } catch (e) {}
+      await sleep(900);
+      cd = await readCd();
+      console.log('CD_WALK ' + JSON.stringify({ steps: cdWalked, tiles: cd.tiles, ok: cd.ok }));
+      /* رجّع الصفحة لحالتها الأولى قبل التصوير — مفيش تغيير في شكل الريل */
+      await send('Page.navigate', { url: pageUrl });
+      await sleep(2600);
+      try { await ev(`(() => { try { window.__zgEvent = new Date(${JSON.stringify(EVENT_ISO)}); window.__zgFreezeNow = Date.now(); Date.now = function(){ return window.__zgFreezeNow; }; try { if (typeof updateCountdown === 'function') updateCountdown(); } catch(e){} try { if (typeof countdown === 'function') countdown(); } catch(e){} } catch(e){} return 1; })()`); } catch (e) {}
+      await runBind();
+      await sleep(600);
+    }
+  }
   /* فحص الخطوط: أي حرف/أيقونة مش بتترسم (tofu) = فشل الرندر */
   const glyphs = await ev(`(() => {
     const cv = document.createElement('canvas'); cv.width = 72; cv.height = 72;
