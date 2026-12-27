@@ -184,11 +184,21 @@ async function loadAndVerify() {
      بدل ما نفشّل تصميم سليم أو نشيل الفحص: نلف على تنقّل التصميم نفسه لحد ما الخانات
      تظهر، نقرا ونقارن، وبعدين نرجّع الصفحة لحالتها الأولى عشان التصوير يفضل زي ما هو. */
   let cdWalked = 0, cdAfter = null;
+  /* كل تصميم بيفتح العدّاد بحركة مختلفة: ظرف بيتفتح ويقلّب، علبة بتتفتح، بتلة بتتكشف،
+     بنود بتتبدّل. الخريطة دي بتقول لكل تصميم إزاي نوصل لخانة العدّاد من غير تخمين. */
+  const CD_REVEAL = {
+    'wedding-envelope': ['#seal-button', '#next-button', '#next-button', '#next-button', '#next-button'],
+    'engagement-ringbox': ['#open-box', '[data-index="0"]'],
+    'engagement-petals': ['[data-index="0"]'],
+    'katb-scroll': ['#next-clause', '#next-clause', '#next-clause'],
+  };
+  const revealSeq = CD_REVEAL[slug] || null;
   if (SRC_HAS_COUNTDOWN && !cd.present.some(Boolean)) {
-    for (let i = 0; i < 8; i++) {
+    const maxSteps = revealSeq ? revealSeq.length : 8;
+    for (let i = 0; i < maxSteps; i++) {
       let clicked = false;
       try {
-        clicked = await ev(`(() => {
+        clicked = revealSeq ? await ev(`(() => { const e = document.querySelector(${JSON.stringify(revealSeq[i])}); if (!e) return false; try { const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false; } catch (err) {} e.click(); return true; })()`) : await ev(`(() => {
           const cand = [];
           const sels = ['#next-clause','.next-medallion','[data-next]','.carousel-next','.nav-next','[data-f="next"]','.dots button','.ribbon'];
           for (const s of sels) { try { document.querySelectorAll(s).forEach(e => cand.push(e)); } catch (e) {} }
