@@ -146,6 +146,17 @@ q.set('v', '1');
 q.set('o', 'r'.repeat(14));
 const pageUrl = LIVE_BASE + '/d/' + slug + '?' + q.toString();
 
+/* هل التصميم نفسه فيه عدّاد؟ بنقرا المصدر الخام للصفحة (مش الـDOM بعد الجافاسكريبت)
+   عشان ما نعدّيش تصميم فيه عدّاد بايظ، وما نفشّلش تصميم مفيهوش عدّاد أصلاً. */
+let SRC_HAS_COUNTDOWN = true;
+try {
+  const raw = await (await fetch(pageUrl, { headers: { 'cache-control': 'no-cache' } })).text();
+  const hasIds = /id\s*=\s*["']?(days|hours|minutes|seconds)["']?/i.test(raw);
+  const hasFn = /updateCountdown|countdown\s*\(/.test(raw);
+  SRC_HAS_COUNTDOWN = hasIds || hasFn;
+  console.log('COUNTDOWN_SRC ' + JSON.stringify({ hasIds, hasFn, srcHasCountdown: SRC_HAS_COUNTDOWN }));
+} catch (e) { console.log('COUNTDOWN_SRC fetch failed: ' + String((e && e.message) || e)); }
+
 const bindSrc = fs.readFileSync(path.join(HERE, 'reel-bind.js'), 'utf8');
 const runBind = async () => { try { return await ev(`(${bindSrc})(${JSON.stringify({ names, when, venue, slug })})`); } catch (e) { return { ok: false, error: String(e) }; } };
 
@@ -259,7 +270,8 @@ const measure = async () => ev(`(() => {
 /* ——— تصريح أول: نشغّل الهزّات ونقيس البيانات بعد ما تظهر ——— */
 let pass = await loadAndVerify();
 console.log('SEEN ' + JSON.stringify(pass.seen));
-if (pass.seen.countdown && pass.seen.countdown.ok !== true) fail('countdown mismatch: ' + JSON.stringify(pass.seen.countdown));
+if (!SRC_HAS_COUNTDOWN) { console.log('COUNTDOWN none (design source has no countdown widget)'); }
+else if (pass.seen.countdown && pass.seen.countdown.ok !== true) fail('countdown mismatch: ' + JSON.stringify(pass.seen.countdown));
 /* القيم لازم تكون على الصفحة، بس التصميمات اللي مفيهاش خانة أسماء مش بتفشل */
 /* أسماء العميل شرط إلزامي — مش «أي قيمة». دعوة من غير أسماء العروسين مالهاش معنى. */
 if (!pass.seen.names) fail('REEL_NAMES_MISSING: names are not on the page: ' + JSON.stringify(pass.seen));
@@ -459,7 +471,7 @@ if (R_SEL) {
   console.log('REVEALED ' + JSON.stringify({ sel: R_SEL, n: n, min: R_MIN }));
   if (!(n >= R_MIN)) fail('design not fully revealed before capture: ' + JSON.stringify({ sel: R_SEL, n: n, min: R_MIN }));
 }
-if (pass.seen.countdown && pass.seen.countdown.ok !== true) fail('countdown mismatch after reload: ' + JSON.stringify(pass.seen.countdown));
+if (SRC_HAS_COUNTDOWN && pass.seen.countdown && pass.seen.countdown.ok !== true) fail('countdown mismatch after reload: ' + JSON.stringify(pass.seen.countdown));
 
 
 const FR = fs.mkdtempSync('/tmp/zgcamframes-');
@@ -644,7 +656,7 @@ const cdEnd = await ev(`(() => { const g=id=>{const e=document.getElementById(id
 const cdStart = (pass.seen && pass.seen.countdown) ? pass.seen.countdown : null;
 console.log('COUNTDOWN ' + JSON.stringify({ start: cdStart && cdStart.tiles, startNum: cdStart && cdStart.tilesNum, expect: cdStart && cdStart.expect, end: cdEnd && cdEnd.tiles }));
 const cdPick = (a) => (a || []).filter(v => v != null && String(v).trim() !== '');
-if (cdStart && JSON.stringify(cdPick(cdStart.tiles)) !== JSON.stringify(cdPick(cdEnd.tiles))) fail('countdown changed during capture: ' + JSON.stringify({ start: cdStart.tiles, end: cdEnd.tiles }));
+if (SRC_HAS_COUNTDOWN && cdStart && cdStart.ok === true && JSON.stringify(cdPick(cdStart.tiles)) !== JSON.stringify(cdPick(cdEnd.tiles))) fail('countdown changed during capture: ' + JSON.stringify({ start: cdStart.tiles, end: cdEnd.tiles }));
 
 /* تحقق أخير: القيم ظاهرة في الفيديو (نص الصفحة في آخر لحظة) */
 const finalSeen = await ev(`(() => { const t=(document.body.innerText||'').replace(/\\s+/g,' '); return { names: t.indexOf(${JSON.stringify(names)})>=0, date: t.indexOf(${JSON.stringify((when.split('·')[0]||'').trim())})>=0, venue: t.indexOf(${JSON.stringify(venue)})>=0, cards: document.querySelectorAll('#stage .card.on').length }; })()`);
