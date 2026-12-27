@@ -153,7 +153,9 @@ try {
   const raw = await (await fetch(pageUrl, { headers: { 'cache-control': 'no-cache' } })).text();
   const hasIds = /id\s*=\s*["']?(days|hours|minutes|seconds)["']?/i.test(raw);
   const hasFn = /updateCountdown|countdown\s*\(/.test(raw);
-  SRC_HAS_COUNTDOWN = hasIds || hasFn;
+  /* hasFn مش دليل: كل تصميم بيشيل دالة عدّاد جوه الصفحة حتى لو مفيش خانات معروضة،
+     فكانت بتخلّي كل تصميم من غير خانات يفشل. الدليل الحقيقي هو وجود خانات العدّاد. */
+  SRC_HAS_COUNTDOWN = hasIds;
   console.log('COUNTDOWN_SRC ' + JSON.stringify({ hasIds, hasFn, srcHasCountdown: SRC_HAS_COUNTDOWN }));
 } catch (e) { console.log('COUNTDOWN_SRC fetch failed: ' + String((e && e.message) || e)); }
 
