@@ -183,7 +183,7 @@ async function loadAndVerify() {
      بتتبدّل، وengagement-petals: كروت). المصدر فيه الخانات (hasIds) بس الـDOM مش فيه.
      بدل ما نفشّل تصميم سليم أو نشيل الفحص: نلف على تنقّل التصميم نفسه لحد ما الخانات
      تظهر، نقرا ونقارن، وبعدين نرجّع الصفحة لحالتها الأولى عشان التصوير يفضل زي ما هو. */
-  let cdWalked = 0;
+  let cdWalked = 0, cdAfter = null;
   if (SRC_HAS_COUNTDOWN && !cd.present.some(Boolean)) {
     for (let i = 0; i < 8; i++) {
       let clicked = false;
@@ -216,6 +216,8 @@ async function loadAndVerify() {
       try { await ev(`(() => { try { window.__zgEvent = new Date(${JSON.stringify(EVENT_ISO)}); window.__zgFreezeNow = Date.now(); Date.now = function(){ return window.__zgFreezeNow; }; try { if (typeof updateCountdown === 'function') updateCountdown(); } catch(e){} try { if (typeof countdown === 'function') countdown(); } catch(e){} } catch(e){} return 1; })()`); } catch (e) {}
       await runBind();
       await sleep(600);
+      /* الحالة اللي التصوير هيبدأ منها — المقارنة بين أول وآخر فريم تبقى عليها */
+      try { cdAfter = await readCd(); } catch (e) { cdAfter = null; }
     }
   }
   /* فحص الخطوط: أي حرف/أيقونة مش بتترسم (tofu) = فشل الرندر */
@@ -250,7 +252,7 @@ async function loadAndVerify() {
   if (missing.length) fail('missing glyphs (tofu): ' + JSON.stringify(missing));
   const seen = await ev(`(() => { const t = (document.body.innerText||'').replace(/\\s+/g,' '); const g=id=>{const e=document.getElementById(id);return e?e.textContent:null;}; const rem=(new Date(window.__zgEvent||0)).getTime()-Date.now(); return { names: t.indexOf(${JSON.stringify(names)}) >= 0, venue: t.indexOf(${JSON.stringify(venue)}) >= 0, whenLine: t.indexOf(${JSON.stringify(WHEN_DATE)}) >= 0, when: t.indexOf(${JSON.stringify(WHEN_LINE)}) >= 0, tiles:[g('days'),g('hours'),g('minutes'),g('seconds')], expMin: Math.floor(rem/60000)%60, expSec: Math.floor(rem/1000)%60, remSec: Math.floor(rem/1000) }; })()`);
   await ev('window.scrollTo(0,0);document.documentElement.scrollTop=0;document.body.scrollTop=0;');
-  return { bind: b, seen: Object.assign({}, seen, { countdown: cd }) };
+  return { bind: b, seen: Object.assign({}, seen, { countdown: cd, countdownAfter: cdAfter }) };
 }
 
 async function dragScene(dx, holdMs) {
@@ -695,7 +697,7 @@ if (missing2.length) fail('missing glyphs in final state (tofu): ' + JSON.string
 /* العدّاد لازم يكون ثابت من أول فريم لآخر فريم */
 const cdEnd = await ev(`(() => { const g=id=>{const e=document.getElementById(id);return e?String(e.textContent).trim():null;}; return { tiles:[g('days'),g('hours'),g('minutes'),g('seconds')] }; })()`);
 /* المقارنة بين أول وآخر فريم بتتم على الخانات اللي موجودة فعلاً */
-const cdStart = (pass.seen && pass.seen.countdown) ? pass.seen.countdown : null;
+const cdStart = (pass.seen && (pass.seen.countdownAfter || pass.seen.countdown)) ? (pass.seen.countdownAfter || pass.seen.countdown) : null;
 console.log('COUNTDOWN ' + JSON.stringify({ start: cdStart && cdStart.tiles, startNum: cdStart && cdStart.tilesNum, expect: cdStart && cdStart.expect, end: cdEnd && cdEnd.tiles }));
 const cdPick = (a) => (a || []).filter(v => v != null && String(v).trim() !== '');
 if (SRC_HAS_COUNTDOWN && cdStart && cdStart.ok === true && JSON.stringify(cdPick(cdStart.tiles)) !== JSON.stringify(cdPick(cdEnd.tiles))) fail('countdown changed during capture: ' + JSON.stringify({ start: cdStart.tiles, end: cdEnd.tiles }));
