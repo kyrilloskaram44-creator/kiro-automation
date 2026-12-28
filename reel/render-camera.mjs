@@ -551,14 +551,17 @@ if (DECK_MODE) {
      بتكرّره في هيدر «٣ / ٥» زينة. من غير التفريق ده ٥ شاشات × ٢ ثانية = ١١٫٦ مش داخلة في ١٠. */
   const norm = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
   const nm = norm(names), vn = norm(venue), wd = norm(WHEN_DATE), wl = norm(WHEN_LINE);
-  const has = (t, v) => !!v && t.indexOf(v) >= 0;
   const digits = /[0-9٠-٩]/;
-  let namesUsed = false;
+  /* القيمة بتتحسب مرة واحدة: الشاشة اللي بتقدّم قيمة جديدة = بلوك بيانات (٢٫٠٠ ث).
+     الشاشة اللي بتكرّر قيمة اتعرّضت قبل كده (هيدر فيه الاسم، شارة القاعة) = زينة.
+     كده ٥ شاشات مش بتاكل ١٠ ثواني كلها، والقيم كلها بتتصوّر مرة واحدة على الأقل. */
+  const pending = new Set([nm, vn, wd, wl].filter(Boolean));
+  let digitsUsed = false;
   BLOCKS = DECK.map((d, i) => {
     const t = norm(d.text);
-    const nameHere = has(t, nm) && !namesUsed;
-    if (nameHere) namesUsed = true;
-    const data = nameHere || has(t, vn) || has(t, wd) || has(t, wl) || digits.test(t);
+    let data = false;
+    for (const v of Array.from(pending)) { if (t.indexOf(v) >= 0) { data = true; pending.delete(v); } }
+    if (!data && digits.test(t) && !digitsUsed) { data = true; digitsUsed = true; }
     return { i, y: 0, h: H, data };
   });
   console.log('DECK_BLOCKS ' + JSON.stringify(DECK.map((d, k) => ({ i: k, data: BLOCKS[k].data, t: norm(d.text).slice(0, 70) }))));
