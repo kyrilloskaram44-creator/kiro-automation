@@ -159,6 +159,7 @@ try {
   console.log('COUNTDOWN_SRC ' + JSON.stringify({ hasIds, hasFn, srcHasCountdown: SRC_HAS_COUNTDOWN }));
 } catch (e) { console.log('COUNTDOWN_SRC fetch failed: ' + String((e && e.message) || e)); }
 
+let PREROLL = {};
 const bindSrc = fs.readFileSync(path.join(HERE, 'reel-bind.js'), 'utf8');
 const runBind = async () => { try { return await ev(`(${bindSrc})(${JSON.stringify({ names, when, venue, slug })})`); } catch (e) { return { ok: false, error: String(e) }; } };
 
@@ -237,6 +238,37 @@ async function loadAndVerify() {
       try { cdAfter = await readCd(); } catch (e) { cdAfter = null; }
     }
   }
+  /* حالات التصوير: بعض التصاميم الحالة اللي العميل بيشوفها في الآخر مش أول شاشة.
+     الظرف بيبدأ مختوم، وديزاين rocket شغّال على خطوات والتاريخ في خطوة ٣.
+     الرندر بيصوّر الحالة اللي فيها الأسماء والتاريخ والمكان — من غير أي تعديل على التصميم نفسه.
+     مفيش رجوع للحالة الأولى بعد الخطوات دي: التصوير بيبدأ من هنا. */
+  PREROLL = {
+    'wedding-envelope': ['#seal-button', '#next-button', '#next-button', '#next-button', '#next-button'],
+    'birthday-boy-rocket': ['[data-next]', '[data-next]', '[data-next]', '[data-next]'],
+  };
+  const prerollSeq = PREROLL[slug] || null;
+  if (prerollSeq) {
+    const clickSel = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; try { const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false; } catch (err) {} e.click(); return true; })()`).catch(() => false);
+    const readVals = () => ev(`(() => { const t=(document.body.innerText||'').replace(/\\s+/g,' '); return { names: t.indexOf(${JSON.stringify(names)})>=0, venue: t.indexOf(${JSON.stringify(venue)})>=0, when: t.indexOf(${JSON.stringify(WHEN_LINE)})>=0 || t.indexOf(${JSON.stringify(WHEN_DATE)})>=0, tiles: !!document.getElementById('days') }; })()`).catch(() => ({}));
+    let prSteps = 0;
+    for (let i = 0; i < prerollSeq.length; i++) {
+      let ok = await clickSel(prerollSeq[i]);
+      if (!ok) { await sleep(900); ok = await clickSel(prerollSeq[i]); }
+      if (!ok) break;
+      prSteps++;
+      await sleep(1100);
+      const v = await readVals();
+      console.log('PREROLL ' + JSON.stringify({ step: prSteps, sel: prerollSeq[i], v }));
+      if (v && v.names && v.venue && v.when && v.tiles) break;
+    }
+    /* الخطوات بتعيد رسم النصوص — البايند يتطبّق تاني والساعة تتثبّت على نفس لحظة التصوير */
+    await runBind();
+    try { await ev(`(() => { try { window.__zgEvent = new Date(${JSON.stringify(EVENT_ISO)}); window.__zgFreezeNow = Date.now(); Date.now = function(){ return window.__zgFreezeNow; }; try { if (typeof updateCountdown === 'function') updateCountdown(); } catch(e){} try { if (typeof countdown === 'function') countdown(); } catch(e){} } catch(e){} return 1; })()`); } catch (e) {}
+    await sleep(800);
+    try { const cdPr = await readCd(); if (cdPr && cdPr.present && cdPr.present.some(Boolean)) { cd = cdPr; cdAfter = cdPr; } } catch (e) {}
+    console.log('PREROLL_STATE ' + JSON.stringify({ steps: prSteps, tiles: cd.tiles, ok: cd.ok, after: cdAfter && cdAfter.tiles }));
+  }
+
   /* فحص الخطوط: أي حرف/أيقونة مش بتترسم (tofu) = فشل الرندر */
   const glyphs = await ev(`(() => {
     const cv = document.createElement('canvas'); cv.width = 72; cv.height = 72;
@@ -341,7 +373,7 @@ if (!anyValue) fail('order values not on page: ' + JSON.stringify(pass.seen));
 console.log('BIND ' + JSON.stringify(pass.bind));
 /* كشف التصميم قبل التصوير: بنلاقي زر «انطلق/افتح/ابدأ» وبنضغطه كليك ماوس حقيقي،
    عشان الفيديو يبدأ على الدعوة نفسها مش على شاشة الغلاف. مفيش زر خريطة أو تأكيد حضور بيتدوس. */
-for (let round = 0; round < 3; round++) {
+for (let round = 0; round < (PREROLL[slug] ? 0 : 3); round++) {
   const target = await ev(`(() => {
     const yes=/(انطلق|ابدأ|يلا بينا|دوس هنا|افتح الستارة|افتح الدعوة|افتح الظرف|افتح الختم|افتح الباب|ادخل)/;
     const no=/(الخريطة|حضور|اطلب|مشاركة|تذكير|نسخة|واتساب|الموسيقى|رجوع)/;
