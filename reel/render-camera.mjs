@@ -292,7 +292,14 @@ async function loadAndVerify() {
       const norm = s => String(s||'').replace(/\\s+/g,' ').trim();
       const tiles = () => ['days','hours','minutes','seconds'].map(id => { const e=document.getElementById(id); return e? norm(e.textContent):''; });
       const snap = () => ({ t: norm(document.body.innerText), tiles: tiles() });
-      const clickNext = () => eval(${JSON.stringify(CARD_NEXT_SRC)});
+      const vis = (e) => { try { const r=e.getBoundingClientRect(); const cs=getComputedStyle(e); return r.width>0 && r.height>0 && cs.visibility!=='hidden' && cs.display!=='none'; } catch(err){ return false; } };
+      const NEXT = ['#seal-button','#open-box','#next-button','[data-next]','#next-clause','.next-btn','.next'];
+      const TXT = /^(التالي|التالى|تابع|كمّل|كمل|افتح|افتح الظرف|افتح الختم|دوس|يلا)/;
+      const clickNext = () => {
+        for (const sel of NEXT) { for (const e of Array.from(document.querySelectorAll(sel))) { if (vis(e)) { e.click(); return sel; } } }
+        for (const e of Array.from(document.querySelectorAll('button,a,[role=button]'))) { const t=norm(e.innerText); if (t && TXT.test(t) && vis(e)) { e.click(); return 'txt:'+t; } }
+        return null;
+      };
       const cards = [snap()]; const how = []; let same = 0;
       for (let i=0;i<10;i++) {
         const sel = clickNext(); if (!sel) break; how.push(sel);
