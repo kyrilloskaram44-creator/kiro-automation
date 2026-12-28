@@ -269,9 +269,72 @@ async function loadAndVerify() {
   if (missing.length) fail('missing glyphs (tofu): ' + JSON.stringify(missing));
   /* تصميمات الشرائح (٥ شاشات ورا بعض): القيم مش كلها على شاشة واحدة، والرندر بيلف عليهم
      كلهم بالترتيب — فالفحص بيتأكد إن القيم موجودة في الشرائح اللي هتتصوّر، مش في أول شاشة بس. */
-  const seen = await ev(`(() => { const t = (document.body.innerText||'').replace(/\\s+/g,' '); const secs = Array.from(document.querySelectorAll('section.screen, .screen')); const u = secs.map(s => String(s.textContent||'')).join(' ').replace(/\\s+/g,' '); const deck = secs.length; const txt = deck >= 2 ? u : t; const g=id=>{const e=document.getElementById(id);return e?e.textContent:null;}; const rem=(new Date(window.__zgEvent||0)).getTime()-Date.now(); return { deck: deck, names: txt.indexOf(${JSON.stringify(names)}) >= 0, venue: txt.indexOf(${JSON.stringify(venue)}) >= 0, whenLine: txt.indexOf(${JSON.stringify(WHEN_DATE)}) >= 0, when: txt.indexOf(${JSON.stringify(WHEN_LINE)}) >= 0, tiles:[g('days'),g('hours'),g('minutes'),g('seconds')], expMin: Math.floor(rem/60000)%60, expSec: Math.floor(rem/1000)%60, remSec: Math.floor(rem/1000) }; })()`);
+  const readSeen = () => ev(`(() => { const t = (document.body.innerText||'').replace(/\\s+/g,' '); const secs = Array.from(document.querySelectorAll('section.screen, .screen')); const u = secs.map(s => String(s.textContent||'')).join(' ').replace(/\\s+/g,' '); const deck = secs.length; const txt = deck >= 2 ? u : t; const g=id=>{const e=document.getElementById(id);return e?e.textContent:null;}; const rem=(new Date(window.__zgEvent||0)).getTime()-Date.now(); return { deck: deck, names: txt.indexOf(${JSON.stringify(names)}) >= 0, venue: txt.indexOf(${JSON.stringify(venue)}) >= 0, whenLine: txt.indexOf(${JSON.stringify(WHEN_DATE)}) >= 0, when: txt.indexOf(${JSON.stringify(WHEN_LINE)}) >= 0, tiles:[g('days'),g('hours'),g('minutes'),g('seconds')], expMin: Math.floor(rem/60000)%60, expSec: Math.floor(rem/1000)%60, remSec: Math.floor(rem/1000) }; })()`);
+  let seen = await readSeen();
+  /* ——— تصميمات الكروت (زي الظرف): شرط صاحب المنتج ———
+     لو التصميم مش شرائح وبيبدّل كروت، لازم كل قيمة من قيم الأوردر تظهر على كارت واحد
+     على الأقل: الاسم على الكارت الأول تحديدًا، والتاريخ والقاعة والعدّاد كل واحد على كارت.
+     الفرع ده بيشتغل بس لما الفحص العادي يفشل — التصميمات اللي بتعدّي ما بتتلمسش. */
+  let cardCheck = null;
+  if (!(seen && seen.deck >= 2) && (!seen.names || !(seen.venue || seen.whenLine || seen.when))) {
+    const walk = await ev(`(async () => {
+      const norm = s => String(s||'').replace(/\\s+/g,' ').trim();
+      const tiles = () => ['days','hours','minutes','seconds'].map(id => { const e=document.getElementById(id); return e? norm(e.textContent):''; });
+      const snap = () => ({ t: norm(document.body.innerText), tiles: tiles() });
+      const vis = (e) => { try { const r=e.getBoundingClientRect(); const cs=getComputedStyle(e); return r.width>0 && r.height>0 && cs.visibility!=='hidden' && cs.display!=='none'; } catch(err){ return false; } };
+      const NEXT = ['#seal-button','#open-box','#next-button','[data-next]','#next-clause','.next-btn','.next'];
+      const TXT = /^(التالي|التالى|تابع|كمّل|كمل|افتح|افتح الظرف|افتح الختم|دوس|يلا)/;
+      const clickNext = () => {
+        for (const s of NEXT) { for (const e of Array.from(document.querySelectorAll(s))) { if (vis(e)) { e.click(); return s; } } }
+        for (const e of Array.from(document.querySelectorAll('button,a,[role=button]'))) { const t=norm(e.innerText); if (t && TXT.test(t) && vis(e)) { e.click(); return 'txt:'+t; } }
+        return null;
+      };
+      window.__zgCardNext = clickNext;
+      const cards = [snap()]; const how = [];
+      for (let i=0;i<10;i++) {
+        const sel = clickNext(); if (!sel) break; how.push(sel);
+        await new Promise(r=>setTimeout(r,900));
+        const s2 = snap(); const prev = cards[cards.length-1];
+        if (s2.t === prev.t && JSON.stringify(s2.tiles) === JSON.stringify(prev.tiles)) break;
+        cards.push(s2);
+      }
+      return { n: cards.length, how, cards };
+    })()`);
+    if (walk && walk.n >= 2) {
+      const nm = String(names||'').replace(/\s+/g,' ').trim();
+      const vn = String(venue||'').replace(/\s+/g,' ').trim();
+      const wd = String(WHEN_DATE||'').replace(/\s+/g,' ').trim();
+      const wl = String(WHEN_LINE||'').replace(/\s+/g,' ').trim();
+      const wh = String(when||'').replace(/\s+/g,' ').trim();
+      const AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+      const dt = new Date(EVENT_ISO);
+      const dayN = dt.getDate(), mon = AR[dt.getMonth()], yr = String(dt.getFullYear());
+      const arDay = String(dayN).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
+      /* التاريخ ممكن التصميم يعيد تنسيقه — بنقبل الشكل بتاعنا أو يوم+شهر+سنة بأرقام عربية أو إنجليزية */
+      const showsDate = (t) => t.indexOf(wd) >= 0 || t.indexOf(wl) >= 0 || t.indexOf(wh) >= 0 || (t.indexOf(mon) >= 0 && t.indexOf(yr) >= 0 && (t.indexOf(arDay) >= 0 || t.indexOf(String(dayN)) >= 0));
+      const firstNames = !!nm && walk.cards[0].t.indexOf(nm) >= 0;
+      const venueAny = !!vn && walk.cards.some(c => c.t.indexOf(vn) >= 0);
+      const dateAny = walk.cards.some(c => showsDate(c.t));
+      const countAny = walk.cards.some(c => c.tiles.some(v => v && String(v).trim() !== ''));
+      cardCheck = { n: walk.n, how: walk.how, firstNames, venueAny, dateAny, countAny, cards: walk.cards.map(c => c.t.slice(0, 80)), tiles: walk.cards.map(c => c.tiles.join('|')) };
+      console.log('CARD_WALK ' + JSON.stringify(cardCheck));
+      /* نرجع لكارت الاسم عشان التصوير يبدأ منه (الظرف يترندر مفتوح) */
+      const k = walk.cards.findIndex(c => nm && c.t.indexOf(nm) >= 0);
+      if (k > 0) {
+        await send('Page.navigate', { url: pageUrl });
+        await sleep(2600);
+        for (let i = 0; i < k; i++) { try { await ev('window.__zgCardNext ? window.__zgCardNext() : null'); } catch (e) {} await sleep(750); }
+        try { await ev(`(() => { try { window.__zgEvent = new Date(${JSON.stringify(EVENT_ISO)}); window.__zgFreezeNow = Date.now(); Date.now = function(){ return window.__zgFreezeNow; }; try { if (typeof updateCountdown === 'function') updateCountdown(); } catch(e){} try { if (typeof countdown === 'function') countdown(); } catch(e){} } catch(e){} return 1; })()`); } catch (e) {}
+        await runBind();
+        await sleep(600);
+        seen = await readSeen();
+        console.log('CARD_STATE ' + JSON.stringify({ card: k, seen: { names: seen.names, venue: seen.venue, when: seen.when, tiles: seen.tiles } }));
+      }
+    }
+  }
+
   await ev('window.scrollTo(0,0);document.documentElement.scrollTop=0;document.body.scrollTop=0;');
-  return { bind: b, seen: Object.assign({}, seen, { countdown: cd, countdownAfter: cdAfter }) };
+  return { bind: b, cardCheck: cardCheck, seen: Object.assign({}, seen, { countdown: cd, countdownAfter: cdAfter }) };
 }
 
 async function dragScene(dx, holdMs) {
@@ -339,7 +402,15 @@ else if (pass.seen.countdown && pass.seen.countdown.ok !== true) fail('countdown
 /* أسماء العميل شرط إلزامي — مش «أي قيمة». دعوة من غير أسماء العروسين مالهاش معنى. */
 if (!pass.seen.names) fail('REEL_NAMES_MISSING: names are not on the page: ' + JSON.stringify(pass.seen));
 const anyValue = !!(pass.seen.venue || (pass.seen.whenLine || pass.seen.when));
-if (!anyValue) fail('order values not on page: ' + JSON.stringify(pass.seen));
+if (!anyValue && !(pass.cardCheck && pass.cardCheck.n >= 2)) fail('order values not on page: ' + JSON.stringify(pass.seen));
+/* تصميمات الكروت: كل قيمة على كارت واحد على الأقل، والاسم على الكارت الأول */
+if (pass.cardCheck && pass.cardCheck.n >= 2) {
+  const c = pass.cardCheck;
+  if (!c.firstNames) fail('CARD_NAMES_NOT_ON_FIRST_CARD: ' + JSON.stringify(c));
+  if (!c.venueAny) fail('CARD_VENUE_MISSING: ' + JSON.stringify(c));
+  if (!c.dateAny) fail('CARD_DATE_MISSING: ' + JSON.stringify(c));
+  if (!c.countAny) fail('CARD_COUNTDOWN_MISSING: ' + JSON.stringify(c));
+}
 console.log('BIND ' + JSON.stringify(pass.bind));
 /* كشف التصميم قبل التصوير: بنلاقي زر «انطلق/افتح/ابدأ» وبنضغطه كليك ماوس حقيقي،
    عشان الفيديو يبدأ على الدعوة نفسها مش على شاشة الغلاف. مفيش زر خريطة أو تأكيد حضور بيتدوس. */
