@@ -159,7 +159,6 @@ try {
   console.log('COUNTDOWN_SRC ' + JSON.stringify({ hasIds, hasFn, srcHasCountdown: SRC_HAS_COUNTDOWN }));
 } catch (e) { console.log('COUNTDOWN_SRC fetch failed: ' + String((e && e.message) || e)); }
 
-let PREROLL = {};
 const bindSrc = fs.readFileSync(path.join(HERE, 'reel-bind.js'), 'utf8');
 const runBind = async () => { try { return await ev(`(${bindSrc})(${JSON.stringify({ names, when, venue, slug })})`); } catch (e) { return { ok: false, error: String(e) }; } };
 
@@ -238,37 +237,6 @@ async function loadAndVerify() {
       try { cdAfter = await readCd(); } catch (e) { cdAfter = null; }
     }
   }
-  /* حالات التصوير: بعض التصاميم الحالة اللي العميل بيشوفها في الآخر مش أول شاشة.
-     الظرف بيبدأ مختوم، وديزاين rocket شغّال على خطوات والتاريخ في خطوة ٣.
-     الرندر بيصوّر الحالة اللي فيها الأسماء والتاريخ والمكان — من غير أي تعديل على التصميم نفسه.
-     مفيش رجوع للحالة الأولى بعد الخطوات دي: التصوير بيبدأ من هنا. */
-  PREROLL = {
-    'wedding-envelope': ['#seal-button', '#next-button', '#next-button', '#next-button', '#next-button'],
-    'birthday-boy-rocket': ['[data-next]', '[data-next]', '[data-next]', '[data-next]'],
-  };
-  const prerollSeq = PREROLL[slug] || null;
-  if (prerollSeq) {
-    const clickSel = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; try { const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false; } catch (err) {} e.click(); return true; })()`).catch(() => false);
-    const readVals = () => ev(`(() => { const t=(document.body.innerText||'').replace(/\\s+/g,' '); return { names: t.indexOf(${JSON.stringify(names)})>=0, venue: t.indexOf(${JSON.stringify(venue)})>=0, when: t.indexOf(${JSON.stringify(WHEN_LINE)})>=0 || t.indexOf(${JSON.stringify(WHEN_DATE)})>=0, tiles: !!document.getElementById('days') }; })()`).catch(() => ({}));
-    let prSteps = 0;
-    for (let i = 0; i < prerollSeq.length; i++) {
-      let ok = await clickSel(prerollSeq[i]);
-      if (!ok) { await sleep(900); ok = await clickSel(prerollSeq[i]); }
-      if (!ok) break;
-      prSteps++;
-      await sleep(1100);
-      const v = await readVals();
-      console.log('PREROLL ' + JSON.stringify({ step: prSteps, sel: prerollSeq[i], v }));
-      if (v && v.names && v.venue && v.when && v.tiles) break;
-    }
-    /* الخطوات بتعيد رسم النصوص — البايند يتطبّق تاني والساعة تتثبّت على نفس لحظة التصوير */
-    await runBind();
-    try { await ev(`(() => { try { window.__zgEvent = new Date(${JSON.stringify(EVENT_ISO)}); window.__zgFreezeNow = Date.now(); Date.now = function(){ return window.__zgFreezeNow; }; try { if (typeof updateCountdown === 'function') updateCountdown(); } catch(e){} try { if (typeof countdown === 'function') countdown(); } catch(e){} } catch(e){} return 1; })()`); } catch (e) {}
-    await sleep(800);
-    try { const cdPr = await readCd(); if (cdPr && cdPr.present && cdPr.present.some(Boolean)) { cd = cdPr; cdAfter = cdPr; } } catch (e) {}
-    console.log('PREROLL_STATE ' + JSON.stringify({ steps: prSteps, tiles: cd.tiles, ok: cd.ok, after: cdAfter && cdAfter.tiles }));
-  }
-
   /* فحص الخطوط: أي حرف/أيقونة مش بتترسم (tofu) = فشل الرندر */
   const glyphs = await ev(`(() => {
     const cv = document.createElement('canvas'); cv.width = 72; cv.height = 72;
@@ -299,7 +267,9 @@ async function loadAndVerify() {
   const missing = Object.keys(glyphs || {});
   console.log('GLYPHS ' + JSON.stringify(missing));
   if (missing.length) fail('missing glyphs (tofu): ' + JSON.stringify(missing));
-  const seen = await ev(`(() => { const t = (document.body.innerText||'').replace(/\\s+/g,' '); const g=id=>{const e=document.getElementById(id);return e?e.textContent:null;}; const rem=(new Date(window.__zgEvent||0)).getTime()-Date.now(); return { names: t.indexOf(${JSON.stringify(names)}) >= 0, venue: t.indexOf(${JSON.stringify(venue)}) >= 0, whenLine: t.indexOf(${JSON.stringify(WHEN_DATE)}) >= 0, when: t.indexOf(${JSON.stringify(WHEN_LINE)}) >= 0, tiles:[g('days'),g('hours'),g('minutes'),g('seconds')], expMin: Math.floor(rem/60000)%60, expSec: Math.floor(rem/1000)%60, remSec: Math.floor(rem/1000) }; })()`);
+  /* تصميمات الشرائح (٥ شاشات ورا بعض): القيم مش كلها على شاشة واحدة، والرندر بيلف عليهم
+     كلهم بالترتيب — فالفحص بيتأكد إن القيم موجودة في الشرائح اللي هتتصوّر، مش في أول شاشة بس. */
+  const seen = await ev(`(() => { const t = (document.body.innerText||'').replace(/\\s+/g,' '); const secs = Array.from(document.querySelectorAll('section.screen, .screen')); const u = secs.map(s => String(s.textContent||'')).join(' ').replace(/\\s+/g,' '); const deck = secs.length; const txt = deck >= 2 ? u : t; const g=id=>{const e=document.getElementById(id);return e?e.textContent:null;}; const rem=(new Date(window.__zgEvent||0)).getTime()-Date.now(); return { deck: deck, names: txt.indexOf(${JSON.stringify(names)}) >= 0, venue: txt.indexOf(${JSON.stringify(venue)}) >= 0, whenLine: txt.indexOf(${JSON.stringify(WHEN_DATE)}) >= 0, when: txt.indexOf(${JSON.stringify(WHEN_LINE)}) >= 0, tiles:[g('days'),g('hours'),g('minutes'),g('seconds')], expMin: Math.floor(rem/60000)%60, expSec: Math.floor(rem/1000)%60, remSec: Math.floor(rem/1000) }; })()`);
   await ev('window.scrollTo(0,0);document.documentElement.scrollTop=0;document.body.scrollTop=0;');
   return { bind: b, seen: Object.assign({}, seen, { countdown: cd, countdownAfter: cdAfter }) };
 }
@@ -373,7 +343,7 @@ if (!anyValue) fail('order values not on page: ' + JSON.stringify(pass.seen));
 console.log('BIND ' + JSON.stringify(pass.bind));
 /* كشف التصميم قبل التصوير: بنلاقي زر «انطلق/افتح/ابدأ» وبنضغطه كليك ماوس حقيقي،
    عشان الفيديو يبدأ على الدعوة نفسها مش على شاشة الغلاف. مفيش زر خريطة أو تأكيد حضور بيتدوس. */
-for (let round = 0; round < (PREROLL[slug] ? 0 : 3); round++) {
+for (let round = 0; round < 3; round++) {
   const target = await ev(`(() => {
     const yes=/(انطلق|ابدأ|يلا بينا|دوس هنا|افتح الستارة|افتح الدعوة|افتح الظرف|افتح الختم|افتح الباب|ادخل)/;
     const no=/(الخريطة|حضور|اطلب|مشاركة|تذكير|نسخة|واتساب|الموسيقى|رجوع)/;
@@ -576,9 +546,22 @@ const PAN_END = process.env.ZG_NOPAN === '1' ? 0 : travelEnd;
 const DECK_MODE = Array.isArray(DECK) && DECK.length >= 2;
 let BLOCKS, PLAN;
 if (DECK_MODE) {
-  const wantTxt = [names, WHEN_DATE, WHEN_LINE, venue].filter(Boolean).map(v => String(v).replace(/\s+/g, ' ').trim());
-  const hasOrder = (t) => wantTxt.some(v => v && t.indexOf(v) >= 0);
-  BLOCKS = DECK.map((d, i) => ({ i, y: 0, h: H, data: hasOrder(d.text) }));
+  /* كل شاشة بتاخد وقفة. القاعدة: بلوك البيانات ٢٫٠٠ ثانية ومش بيتقلّص، والشاشات الزينة
+     ٠٫٧–١٫١. اسم العميل بيدخل بلوك بيانات مرة واحدة (أول شاشة فيها الاسم)؛ الشاشات اللي
+     بتكرّره في هيدر «٣ / ٥» زينة. من غير التفريق ده ٥ شاشات × ٢ ثانية = ١١٫٦ مش داخلة في ١٠. */
+  const norm = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  const nm = norm(names), vn = norm(venue), wd = norm(WHEN_DATE), wl = norm(WHEN_LINE);
+  const has = (t, v) => !!v && t.indexOf(v) >= 0;
+  const digits = /[0-9٠-٩]/;
+  let namesUsed = false;
+  BLOCKS = DECK.map((d, i) => {
+    const t = norm(d.text);
+    const nameHere = has(t, nm) && !namesUsed;
+    if (nameHere) namesUsed = true;
+    const data = nameHere || has(t, vn) || has(t, wd) || has(t, wl) || digits.test(t);
+    return { i, y: 0, h: H, data };
+  });
+  console.log('DECK_BLOCKS ' + JSON.stringify(DECK.map((d, k) => ({ i: k, data: BLOCKS[k].data, t: norm(d.text).slice(0, 70) }))));
   PLAN = planSchedule(BLOCKS.map(b => ({ data: b.data })));
 } else {
   BLOCKS = planBlocks();
@@ -590,10 +573,12 @@ if (Math.abs(PLAN.total - DUR) > 0.001) fail('schedule total is not exactly ' + 
 const DECK_STEPS = [];
 if (DECK_MODE) {
   let t = PLAN.intro;
-  DECK_STEPS.push({ t: +t.toFixed(3), sel: '#launch-button', text: '', times: 1 });
+  /* الشاشة الأولى ممكن تكون غلاف بيتفتح بزر (انطلق / افتح الظرف / افتح العلبة) */
+  DECK_STEPS.push({ t: +t.toFixed(3), sel: '#launch-button, #seal-button, #open-box', text: '', times: 1 });
+  const NEXTSEL = 'section.screen:not([hidden]) [data-next], .screen:not([hidden]) [data-next], #next-button';
   for (let i = 0; i < BLOCKS.length - 1; i++) {
     t += PLAN.transition + PLAN.holds[i];
-    DECK_STEPS.push({ t: +t.toFixed(3), sel: 'section.screen:not([hidden]) [data-next], .screen:not([hidden]) [data-next]', text: '', times: 1 });
+    DECK_STEPS.push({ t: +t.toFixed(3), sel: NEXTSEL, text: '', times: 1 });
   }
   console.log('DECK_STEPS ' + JSON.stringify(DECK_STEPS));
 }
@@ -749,7 +734,11 @@ const cdEnd = await ev(`(() => { const g=id=>{const e=document.getElementById(id
 const cdStart = (pass.seen && (pass.seen.countdownAfter || pass.seen.countdown)) ? (pass.seen.countdownAfter || pass.seen.countdown) : null;
 console.log('COUNTDOWN ' + JSON.stringify({ start: cdStart && cdStart.tiles, startNum: cdStart && cdStart.tilesNum, expect: cdStart && cdStart.expect, end: cdEnd && cdEnd.tiles }));
 const cdPick = (a) => (a || []).filter(v => v != null && String(v).trim() !== '');
-if (SRC_HAS_COUNTDOWN && cdStart && cdStart.ok === true && JSON.stringify(cdPick(cdStart.tiles)) !== JSON.stringify(cdPick(cdEnd.tiles))) fail('countdown changed during capture: ' + JSON.stringify({ start: cdStart.tiles, end: cdEnd.tiles }));
+/* في تصميمات الشرائح العدّاد على شاشة واحدة بس، فآخر فريم ممكن ميلاقيش الخانات.
+   المقارنة بتتم لما الخانات تكون ظاهرة في آخر الفيديو كمان، وإلا بيبان في اللوج إنها اتقرت في مكانها. */
+const cdEndHas = cdEnd && cdEnd.tiles && cdEnd.tiles.some(v => v != null && String(v).trim() !== '');
+if (SRC_HAS_COUNTDOWN && cdStart && cdStart.ok === true && cdEndHas && JSON.stringify(cdPick(cdStart.tiles)) !== JSON.stringify(cdPick(cdEnd.tiles))) fail('countdown changed during capture: ' + JSON.stringify({ start: cdStart.tiles, end: cdEnd.tiles }));
+if (SRC_HAS_COUNTDOWN && cdStart && cdStart.ok === true && !cdEndHas) console.log('COUNTDOWN_ON_SCREEN_ONLY ' + JSON.stringify({ start: cdStart.tiles, note: 'deck design: tiles read on their own screen, not on the final frame' }));
 
 /* تحقق أخير: القيم ظاهرة في الفيديو (نص الصفحة في آخر لحظة) */
 const finalSeen = await ev(`(() => { const t=(document.body.innerText||'').replace(/\\s+/g,' '); return { names: t.indexOf(${JSON.stringify(names)})>=0, date: t.indexOf(${JSON.stringify((when.split('·')[0]||'').trim())})>=0, venue: t.indexOf(${JSON.stringify(venue)})>=0, cards: document.querySelectorAll('#stage .card.on').length }; })()`);
