@@ -277,19 +277,22 @@ async function loadAndVerify() {
      الفرع ده بيشتغل بس لما الفحص العادي يفشل — التصميمات اللي بتعدّي ما بتتلمسش. */
   let cardCheck = null;
   if (!(seen && seen.deck >= 2) && (!seen.names || !(seen.venue || seen.whenLine || seen.when))) {
+    /* دالة الضغط على زر التصميم بتتحقن في الصفحة كل مرة — التنقّل بيمسحها، فالاستعادة
+       بعد التصوير كانت بتضغط على لا حاجة وبيفضل الغلاف المختوم هو اللي بيتصوّر. */
+    const CARD_NEXT_SRC = `(() => {
+      const norm = s => String(s||'').replace(/\\s+/g,' ').trim();
+      const vis = (e) => { try { const r=e.getBoundingClientRect(); const cs=getComputedStyle(e); return r.width>0 && r.height>0 && cs.visibility!=='hidden' && cs.display!=='none'; } catch(err){ return false; } };
+      const NEXT = ['#seal-button','#open-box','#next-button','[data-next]','#next-clause','.next-btn','.next'];
+      const TXT = /^(التالي|التالى|تابع|كمّل|كمل|افتح|افتح الظرف|افتح الختم|دوس|يلا)/;
+      for (const s of NEXT) { for (const e of Array.from(document.querySelectorAll(s))) { if (vis(e)) { e.click(); return s; } } }
+      for (const e of Array.from(document.querySelectorAll('button,a,[role=button]'))) { const t=norm(e.innerText); if (t && TXT.test(t) && vis(e)) { e.click(); return 'txt:'+t; } }
+      return null;
+    })()`;
     const walk = await ev(`(async () => {
       const norm = s => String(s||'').replace(/\\s+/g,' ').trim();
       const tiles = () => ['days','hours','minutes','seconds'].map(id => { const e=document.getElementById(id); return e? norm(e.textContent):''; });
       const snap = () => ({ t: norm(document.body.innerText), tiles: tiles() });
-      const vis = (e) => { try { const r=e.getBoundingClientRect(); const cs=getComputedStyle(e); return r.width>0 && r.height>0 && cs.visibility!=='hidden' && cs.display!=='none'; } catch(err){ return false; } };
-      const NEXT = ['#seal-button','#open-box','#next-button','[data-next]','#next-clause','.next-btn','.next'];
-      const TXT = /^(التالي|التالى|تابع|كمّل|كمل|افتح|افتح الظرف|افتح الختم|دوس|يلا)/;
-      const clickNext = () => {
-        for (const s of NEXT) { for (const e of Array.from(document.querySelectorAll(s))) { if (vis(e)) { e.click(); return s; } } }
-        for (const e of Array.from(document.querySelectorAll('button,a,[role=button]'))) { const t=norm(e.innerText); if (t && TXT.test(t) && vis(e)) { e.click(); return 'txt:'+t; } }
-        return null;
-      };
-      window.__zgCardNext = clickNext;
+      const clickNext = () => eval(${JSON.stringify(CARD_NEXT_SRC)});
       const cards = [snap()]; const how = []; let same = 0;
       for (let i=0;i<10;i++) {
         const sel = clickNext(); if (!sel) break; how.push(sel);
@@ -329,7 +332,7 @@ async function loadAndVerify() {
       if (k >= 0) {
         await send('Page.navigate', { url: pageUrl });
         await sleep(2600);
-        for (let i = 0; i < k; i++) { try { await ev('window.__zgCardNext ? window.__zgCardNext() : null'); } catch (e) {} await sleep(900); }
+        for (let i = 0; i < k; i++) { try { const r = await ev(CARD_NEXT_SRC); if (!r) break; } catch (e) {} await sleep(1000); }
         try { await ev(`(() => { try { window.__zgEvent = new Date(${JSON.stringify(EVENT_ISO)}); window.__zgFreezeNow = Date.now(); Date.now = function(){ return window.__zgFreezeNow; }; try { if (typeof updateCountdown === 'function') updateCountdown(); } catch(e){} try { if (typeof countdown === 'function') countdown(); } catch(e){} } catch(e){} return 1; })()`); } catch (e) {}
         await runBind();
         await sleep(600);
