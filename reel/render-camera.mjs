@@ -290,16 +290,17 @@ async function loadAndVerify() {
         return null;
       };
       window.__zgCardNext = clickNext;
-      const cards = [snap()]; const how = [];
+      const cards = [snap()]; const how = []; let same = 0;
       for (let i=0;i<10;i++) {
         const sel = clickNext(); if (!sel) break; how.push(sel);
-        await new Promise(r=>setTimeout(r,900));
+        await new Promise(r=>setTimeout(r,1500));
         const s2 = snap(); const prev = cards[cards.length-1];
-        if (s2.t === prev.t && JSON.stringify(s2.tiles) === JSON.stringify(prev.tiles)) break;
-        cards.push(s2);
+        if (s2.t === prev.t && JSON.stringify(s2.tiles) === JSON.stringify(prev.tiles)) { if (++same >= 2) break; continue; }
+        same = 0; cards.push(s2);
       }
       return { n: cards.length, how, cards };
     })()`);
+    console.log('CARD_RAW ' + JSON.stringify({ n: walk && walk.n, how: walk && walk.how }));
     if (walk && walk.n >= 2) {
       const nm = String(names||'').replace(/\s+/g,' ').trim();
       const vn = String(venue||'').replace(/\s+/g,' ').trim();
