@@ -320,11 +320,16 @@ async function loadAndVerify() {
       cardCheck = { n: walk.n, how: walk.how, firstNames, venueAny, dateAny, countAny, cards: walk.cards.map(c => c.t.slice(0, 80)), tiles: walk.cards.map(c => c.tiles.join('|')) };
       console.log('CARD_WALK ' + JSON.stringify(cardCheck));
       /* نرجع لكارت الاسم عشان التصوير يبدأ منه (الظرف يترندر مفتوح) */
-      const k = walk.cards.findIndex(c => nm && c.t.indexOf(nm) >= 0);
-      if (k > 0) {
+      /* كارت التصوير: أول كارت فيه الاسم. لو أول كارت غلاف مختوم (الظرف) بنعدّيه —
+         العميل بيستلم الظرف مفتوح، فالفيديو لازم يبدأ من الكارت اللي بعده. */
+      const cover = /افتحوا الختم|افتح الختم|افتح الظرف|رسالة خاصة/.test(walk.cards[0].t || '');
+      let k = -1;
+      for (let i = cover ? 1 : 0; i < walk.cards.length; i++) { if (nm && walk.cards[i].t.indexOf(nm) >= 0) { k = i; break; } }
+      if (k < 0) k = Math.max(0, walk.cards.findIndex(c => nm && c.t.indexOf(nm) >= 0));
+      if (k >= 0) {
         await send('Page.navigate', { url: pageUrl });
         await sleep(2600);
-        for (let i = 0; i < k; i++) { try { await ev('window.__zgCardNext ? window.__zgCardNext() : null'); } catch (e) {} await sleep(750); }
+        for (let i = 0; i < k; i++) { try { await ev('window.__zgCardNext ? window.__zgCardNext() : null'); } catch (e) {} await sleep(900); }
         try { await ev(`(() => { try { window.__zgEvent = new Date(${JSON.stringify(EVENT_ISO)}); window.__zgFreezeNow = Date.now(); Date.now = function(){ return window.__zgFreezeNow; }; try { if (typeof updateCountdown === 'function') updateCountdown(); } catch(e){} try { if (typeof countdown === 'function') countdown(); } catch(e){} } catch(e){} return 1; })()`); } catch (e) {}
         await runBind();
         await sleep(600);
@@ -818,6 +823,8 @@ if (SRC_HAS_COUNTDOWN && cdStart && cdStart.ok === true && !cdEndHas) console.lo
 /* تحقق أخير: القيم ظاهرة في الفيديو (نص الصفحة في آخر لحظة) */
 const finalSeen = await ev(`(() => { const t=(document.body.innerText||'').replace(/\\s+/g,' '); return { names: t.indexOf(${JSON.stringify(names)})>=0, date: t.indexOf(${JSON.stringify((when.split('·')[0]||'').trim())})>=0, venue: t.indexOf(${JSON.stringify(venue)})>=0, cards: document.querySelectorAll('#stage .card.on').length }; })()`);
 console.log('FINAL_SEEN ' + JSON.stringify(finalSeen));
+/* تصميمات الكروت: آخر فريم لازم يكون كارت فيه الاسم — مش كارت ختام فاضي */
+if (pass.cardCheck && pass.cardCheck.n >= 2 && !finalSeen.names) fail('CARD_FILM_STATE_HAS_NO_NAMES: ' + JSON.stringify(finalSeen));
 
 ws.close(); try { ch.kill('SIGKILL'); } catch (e) {} server.close();
 fs.mkdirSync(path.dirname(path.resolve(OUT)), { recursive: true });
