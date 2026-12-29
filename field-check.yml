@@ -1,0 +1,21 @@
+name: field-check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: هات الرد وافحص الحقل
+        run: |
+          URL="https://api.open-meteo.com/v1/forecast?latitude=31.09&longitude=29.75&current=temperature_2m"
+          curl -s "$URL" > /tmp/raw.json
+          echo "أول ٣٠٠ حرف من الرد:"
+          head -c 300 /tmp/raw.json; echo
+          TEMP=$(jq -r '.current.temperature_2m // empty' /tmp/raw.json)
+          if [ -z "$TEMP" ]; then
+            echo "::error::الحقل مش موجود في الرد"
+            exit 1
+          fi
+          echo "تمام — الحرارة $TEMP"
