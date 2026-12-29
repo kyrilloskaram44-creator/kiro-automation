@@ -1,24 +1,37 @@
-name: kiro-test
-
+name: weather-agami
 
 on:
   workflow_dispatch:
-
+  schedule:
+    - cron: '0 20 * * *'
 
 jobs:
-  say:
+  weather:
     runs-on: ubuntu-latest
     steps:
-      - name: اطبع سلام
+      - name: هات جو بكرة وابعت النصيحة
         run: |
-          echo "انا تمام وفلة"
-          date
-      - name: هات الحرارة
-        run: |
-          TEMP=$(curl -s "https://api.open-meteo.com/v1/forecast?latitude=31.09&longitude=29.75&current=temperature_2m" | jq -r '.current.temperature_2m')
-          if [ -z "$TEMP" ] || [ "$TEMP" = "null" ]; then echo "مفيش حرارة راجعة"; exit 1; fi
-          echo "TEMP=$TEMP" >> "$GITHUB_ENV""TEMP=$TEMP" >> "$GITHUB_ENV"
-      - name: ابعت تليجرام
-        run: |
-          TEXT="$(TZ=Africa/Cairo date '+%d %b') - الحرارة $TEMP"
+          URL="https://api.open-meteo.com/v1/forecast?latitude=31.09&longitude=29.75&current=temperature_2m&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,wind_speed_10m_max,relative_humidity_2m_mean&timezone=Africa%2FCairo&forecast_days=2"
+          curl -s "$URL" -o /tmp/w.json
+          if ! jq -e '.daily.temperature_2m_min[1]' /tmp/w.json > /dev/null 2>&1; then
+            echo "مفيش داتا راجعة"
+            exit 1
+          fi
+          TMIN=$(jq -r '.daily.temperature_2m_min[1]' /tmp/w.json)
+          TMAX=$(jq -r '.daily.temperature_2m_max[1]' /tmp/w.json)
+          PREC=$(jq -r '.daily.precipitation_probability_max[1]' /tmp/w.json)
+          WMAX=$(jq -r '.daily.wind_speed_10m_max[1]' /tmp/w.json)
+          HUM=$(jq -r '.daily.relative_humidity_2m_mean[1]' /tmp/w.json)
+          DAY=$(jq -r '.daily.time[1]' /tmp/w.json)
+
+          N=""
+          if [ "${TMIN%.*}" -lt 12 ] 2>/dev/null; then N="${N}• الصبح بارد (${TMIN}°) — جاكيت تقيل للوكا"$'\n'
+          elif [ "${TMIN%.*}" -lt 16 ] 2>/dev/null; then N="${N}• الصبح محتاج جاكيت خفيف (${TMIN}°)"$'\n'
+          fi
+          if [ "${TMAX%.*}" -gt 30 ] 2>/dev/null; then N="${N}• الضهر حر (${TMAX}°) — لبس خفيف"$'\n'; fi
+          if [ "${PREC%.*}" -ge 50 ] 2>/dev/null; then N="${N}• احتمال مطر ${PREC}٪ — خد شمسية"$'\n'; fi
+          if [ "${WMAX%.*}" -ge 30 ] 2>/dev/null; then N="${N}• رياح قوية ${WMAX} كم/س"$'\n'; fi
+          if [ -z "$N" ]; then N="• الجو مستقر، مفيش تحذيرات"$'\n'; fi
+
+          TEXT=$(printf "العجمي بكرة %s\nمن %s° لـ %s° · مطر %s٪ · رياح %s كم/س · رطوبة %s٪\n\n%s" "$DAY" "$TMIN" "$TMAX" "$PREC" "$WMAX" "$HUM" "$N")
           curl -s "https://api.telegram.org/bot${{ secrets.TELEGRAM_TOKEN }}/sendMessage" --data-urlencode "chat_id=${{ secrets.TELEGRAM_CHAT }}" --data-urlencode "text=$TEXT"
