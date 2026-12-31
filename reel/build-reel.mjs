@@ -95,12 +95,13 @@ const run = (cmd, args, label) => new Promise((res, rej) => {
 const framesDir = path.join(tmp, 'frames');
 if (useSection) {
   fs.writeFileSync(path.join(tmp, 'section.json'), JSON.stringify(sectionData), { mode: 0o600 });
-  await run(process.execPath, [path.join(HERE, 'render-section.mjs'), path.join(tmp, 'section.json'), framesDir, String(FPS), String(DUR), tplPath], 'render_section');
+  await run(process.execPath, [path.join(HERE, 'render-section.mjs'), path.join(tmp, 'section.json'), framesDir, String(FPS), 'auto', tplPath], 'render_section');
 } else {
   await run(process.execPath, [path.join(HERE, 'render-motion.mjs'), dataPath, framesDir, String(FPS), String(DUR)], 'render');
 }
 const nFrames = fs.readdirSync(framesDir).filter(f => f.endsWith('.jpg')).length;
-if (nFrames !== FPS * DUR) fail('frame_count', String(nFrames));
+if (!useSection && nFrames !== FPS * DUR) fail('frame_count', String(nFrames));
+if (useSection && !(nFrames > 0)) fail('frame_count', String(nFrames));
 
 const main = path.join(outDir, 'reel.mp4');
 const small = path.join(outDir, 'reel-720.mp4');
@@ -111,7 +112,7 @@ await run('ffmpeg', ['-y', '-v', 'error', '-framerate', String(FPS), '-i', path.
 await run('ffmpeg', ['-y', '-v', 'error', '-framerate', String(FPS), '-i', path.join(framesDir, 'f%04d.jpg'),
   '-c:v', 'libx264', '-crf', '26', '-preset', 'medium', '-pix_fmt', 'yuv420p',
   '-vf', 'scale=720:1280', '-movflags', '+faststart', '-an', small], 'encode_720');
-fs.copyFileSync(path.join(framesDir, 'f' + String(Math.round(FPS * 6)).padStart(4, '0') + '.jpg'), poster);
+fs.copyFileSync(path.join(framesDir, 'f' + String(Math.min(nFrames - 1, Math.round(FPS * (useSection ? 6 : 6)))).padStart(4, '0') + '.jpg'), poster);
 fs.rmSync(tmp, { recursive: true, force: true });
 
 console.log(JSON.stringify({

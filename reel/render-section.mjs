@@ -16,7 +16,8 @@ const W = 1080, H = 1920;
 
 const [dataPath, outDir, fpsArg, durArg, tplArg] = process.argv.slice(2);
 if (!dataPath || !outDir) { console.error('usage: node render-section.mjs <data.json> <outdir> <fps> <dur> [template]'); process.exit(2); }
-const FPS = +(fpsArg || 30), DUR = +(durArg || 10);
+const FPS = +(fpsArg || 30);
+const DUR_ARG = String(durArg || 'auto');
 const DATA = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
 const TPL = path.resolve(tplArg || path.join(HERE, 'section-templates', 'katb.html'));
 if (!fs.existsSync(TPL)) { console.error('ERROR: no_template ' + TPL); process.exit(2); }
@@ -56,7 +57,10 @@ await ev('document.fonts && document.fonts.ready ? document.fonts.ready.then(()=
 const tplDur = +(await ev('window.__duration || 0')) || 0;
 const ready = await ev('document.documentElement.getAttribute("data-ready")');
 if (!ready) { console.error('ERROR: template_not_ready'); process.exit(2); }
-const fit = tplDur > 0 ? tplDur / DUR : 1;
+/* المدة: القالب هو المرجع. 'auto' = مدته الأصلية بالكامل، ومفيش أي تسريع. */
+const DUR = DUR_ARG === 'auto' || !(+DUR_ARG > 0) ? tplDur : +DUR_ARG;
+if (!(DUR > 0)) { console.error('ERROR: no_duration'); process.exit(2); }
+const fit = DUR === tplDur ? 1 : tplDur / DUR;
 
 const total = Math.round(FPS * DUR);
 for (let f = 0; f < total; f++) {
