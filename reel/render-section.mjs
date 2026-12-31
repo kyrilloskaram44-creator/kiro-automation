@@ -54,6 +54,13 @@ await sleep(1800);
 await ev('document.fonts && document.fonts.ready ? document.fonts.ready.then(()=>1) : 1');
 
 /* القالب لازم يكون قال جاهز، ومدة القالب بتتقرا منه مش من راسنا */
+/* القوالب الجديدة بتاخد البيانات من window.__setData؛ القديمة من query string */
+const usedSetData = await ev('typeof window.__setData === "function"');
+if (usedSetData) {
+  const payload = { name: DATA.name || '', date: DATA.date || '', time: DATA.time || '', venue: DATA.venue || '', area: DATA.area || '', note: DATA.note || '' };
+  await ev('window.__setData(' + JSON.stringify(payload) + ')');
+  await sleep(120);
+}
 const tplDur = +(await ev('window.__duration || 0')) || 0;
 const ready = await ev('document.documentElement.getAttribute("data-ready")');
 if (!ready) { console.error('ERROR: template_not_ready'); process.exit(2); }
@@ -71,5 +78,5 @@ for (let f = 0; f < total; f++) {
   if (f % 60 === 0) console.log('frame', f);
 }
 ws.close(); ch.kill('SIGKILL');
-console.log(JSON.stringify({ ok: true, template: path.basename(TPL), template_seconds: tplDur, out_seconds: DUR, fit: +fit.toFixed(3), frames: total, fps: FPS }));
+console.log(JSON.stringify({ ok: true, set_data: !!usedSetData, template: path.basename(TPL), template_seconds: tplDur, out_seconds: DUR, fit: +fit.toFixed(3), frames: total, fps: FPS }));
 process.exit(0);

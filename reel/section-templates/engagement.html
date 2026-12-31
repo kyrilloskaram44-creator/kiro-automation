@@ -137,14 +137,17 @@ html,body{background:transparent;width:1080px;height:1920px;overflow:hidden;marg
 </div>
 <script>
 (function(){
+  var TOTAL = 18.4, TR = 0.6;
   var A = {name:'', date:'', time:'', venue:'', area:'', note:'', demo:false};
   var raw = {};
   try { raw = JSON.parse(document.getElementById('data').textContent || '{}'); } catch(e){}
   for (var k in raw) if (raw.hasOwnProperty(k)) A[k] = raw[k];
   var qs = new URLSearchParams(location.search);
-  ['name','date','time','venue','area','note'].forEach(function(k){ if (qs.has(k)) A[k] = qs.get(k); });
+  ['name','date','time','venue','area','note','day','month','year'].forEach(function(k){ if (qs.has(k)) A[k] = qs.get(k); });
   if (qs.get('demo') === '1') A.demo = true;
   if (qs.get('demo') === '0') A.demo = false;
+  var curT = parseFloat(qs.get('t') || '0') || 0;
+  var playing = qs.get('play') === '1';
 
   var AR = '٠١٢٣٤٥٦٧٨٩';
   function ar(s){ return String(s).replace(/[0-9]/g, function(d){ return AR[+d]; }); }
@@ -183,103 +186,123 @@ html,body{background:transparent;width:1080px;height:1920px;overflow:hidden;marg
     return 'الساعة ' + ar(h12) + ':' + ar(mi) + ' ' + (pm ? 'مساءً' : 'صباحاً');
   }
 
-  var when = [dateText(), timeText()].filter(Boolean);
-  var where = [A.venue || '', A.area || ''].filter(Boolean);
-  var show = {
-    'b-name': !!(A.name || '').trim(),
-    'b-when': when.length > 0,
-    'b-where': where.length > 0,
-    'b-note': !!(A.note || '').trim(),
-    'b-close': true
-  };
+  // true rendered width of the text itself (a clamped box under-reports overflow in RTL)
+  function tw(el){
+    try { var r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; }
+    catch(e){ return el.scrollWidth; }
+  }
+  function setText(id, v){ var e = document.getElementById(id); if (e) e.textContent = v; }
+  function setBlock(id, on){ var e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; }
 
-  var nameEl = document.getElementById('v-name');
-  if (nameEl) nameEl.textContent = (A.name || '').trim();
-  var e;
-  if ((e = document.getElementById('v-date'))) e.textContent = dateText();
-  if ((e = document.getElementById('v-time'))) e.textContent = timeText();
-  if ((e = document.getElementById('v-venue'))) e.textContent = (A.venue || '').trim();
-  if ((e = document.getElementById('v-area'))) e.textContent = (A.area || '').trim();
-  if ((e = document.getElementById('v-note'))) e.textContent = (A.note || '').trim();
-  var demoEl = document.getElementById('demo');
-  if (demoEl) demoEl.style.display = A.demo ? 'block' : 'none';
-
-  // hide blocks whose fields are empty
-  Object.keys(show).forEach(function(id){
-    var el = document.getElementById(id);
-    if (el && !show[id]) el.parentNode.removeChild(el);
-  });
-
-  // auto-fit the name inside a 900px safe box
-  var nm = document.getElementById('v-name');
-  if (nm) {
-    var size = 190, box = 900;
+  function fit(){
+    var nm = document.getElementById('v-name'); if (!nm) return;
+    var box = 900, size = 190, guard = 0;
+    nm.style.whiteSpace = 'nowrap'; nm.style.maxWidth = ''; nm.style.padding = '0';
     nm.style.fontSize = size + 'px';
-    while (size > 54 && nm.scrollWidth > box) { size -= 2; nm.style.fontSize = size + 'px'; }
-    if (nm.scrollWidth > box) { nm.style.whiteSpace = 'normal'; nm.style.padding = '0 40px'; }
+    while (size > 60 && tw(nm) > box && guard++ < 90) { size -= 2; nm.style.fontSize = size + 'px'; }
+    if (tw(nm) > box) { nm.style.whiteSpace = 'normal'; nm.style.maxWidth = box + 'px'; nm.style.padding = '0 20px'; }
+    document.documentElement.setAttribute('data-name-px', size);
   }
 
-  // vertical clamp: never let a block reach the brand zone (bottom 1600px)
-  Array.prototype.forEach.call(document.querySelectorAll('.blk .inner'), function(inner){
-    var bottom = 0, els = inner.querySelectorAll('.nm, .b');
-    Array.prototype.forEach.call(els, function(el){
-      var r = el.getBoundingClientRect();
-      if (r.height > 0 && r.bottom > bottom) bottom = r.bottom;
-    });
-    if (bottom > 1600) inner.style.transform = 'translateY(' + (-Math.ceil(bottom - 1600)) + 'px)';
-  });
-
-  // ---- deterministic timeline ----
-  var TOTAL = 18.4, TR = 0.6;
-  var blocks = Array.prototype.slice.call(document.querySelectorAll('.blk'));
-  var N = blocks.length;
-  var slot = TOTAL / N;
-  var css = [];
-  blocks.forEach(function(el, i){
-    var inA = i === 0 ? 0 : i * slot - TR;
-    var inB = i === 0 ? 0 : i * slot;
-    var outA = i === N - 1 ? null : (i + 1) * slot - TR;
-    var outB = i === N - 1 ? null : (i + 1) * slot;
-    function pc(t){ return (t / TOTAL * 100).toFixed(4) + '%'; }
-    var k = '@keyframes k' + i + '{';
-    if (i === 0) {
-      k += '0%{opacity:1;transform:translateY(0)}';
-    } else {
-      k += '0%{opacity:0;transform:translateY(560px)}' + pc(inA) + '{opacity:0;transform:translateY(560px)}' +
-           pc(inB) + '{opacity:1;transform:translateY(0)}';
-    }
-    if (outA !== null) {
-      k += pc(outA) + '{opacity:1;transform:translateY(0)}' +
-           pc(outB) + '{opacity:0;transform:translateY(-430px)}' +
-           '100%{opacity:0;transform:translateY(-430px)}';
-    } else {
-      k += '100%{opacity:1;transform:translateY(0)}';
-    }
-    k += '}';
-    css.push(k);
-    el.style.animation = 'k' + i + ' ' + TOTAL + 's cubic-bezier(.22,.61,.36,1) 1 both paused';
-  });
-  var st = document.createElement('style');
-  st.textContent = css.join('\n');
-  document.head.appendChild(st);
-
-  var seek = parseFloat(qs.get('t') || '0') || 0;
-  function applySeek(t){
-    Array.prototype.forEach.call(document.querySelectorAll('.blk'), function(el){
-      el.style.animationDelay = (-t) + 's';
+  function clampAll(){
+    Array.prototype.forEach.call(document.querySelectorAll('.blk'), function(b){
+      if (b.style.display === 'none') return;
+      var inner = b.querySelector('.inner'); if (!inner) return;
+      inner.style.transform = '';
+      var bottom = 0;
+      Array.prototype.forEach.call(inner.querySelectorAll('.nm, .b'), function(el){
+        var r = el.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > bottom) bottom = r.bottom;
+      });
+      if (bottom > 1600) inner.style.transform = 'translateY(' + (-Math.ceil(bottom - 1600)) + 'px)';
     });
   }
-  applySeek(seek);
-  window.__seek = applySeek;
+
+  function seek(t){
+    curT = t;
+    var blocks = Array.prototype.slice.call(document.querySelectorAll('.blk')).filter(function(el){ return el.style.display !== 'none'; });
+    blocks.forEach(function(el){
+      if (playing) { el.style.animationPlayState = 'running'; el.style.animationDelay = '0s'; }
+      else { el.style.animationDelay = (-t) + 's'; }
+    });
+  }
+
+  function timeline(){
+    var old = document.getElementById('tl'); if (old) old.parentNode.removeChild(old);
+    var blocks = Array.prototype.slice.call(document.querySelectorAll('.blk')).filter(function(el){ return el.style.display !== 'none'; });
+    var N = blocks.length, slot = TOTAL / N, css = [];
+    blocks.forEach(function(el, i){
+      el.style.animation = 'none';
+      var inA = i === 0 ? 0 : i * slot - TR;
+      var inB = i === 0 ? 0 : i * slot;
+      var outA = i === N - 1 ? null : (i + 1) * slot - TR;
+      var outB = i === N - 1 ? null : (i + 1) * slot;
+      function pc(t){ return (t / TOTAL * 100).toFixed(4) + '%'; }
+      var k = '@keyframes k' + i + '{';
+      if (i === 0) { k += '0%{opacity:1;transform:translateY(0)}'; }
+      else {
+        k += '0%{opacity:0;transform:translateY(560px)}' + pc(inA) + '{opacity:0;transform:translateY(560px)}' +
+             pc(inB) + '{opacity:1;transform:translateY(0)}';
+      }
+      if (outA !== null) {
+        k += pc(outA) + '{opacity:1;transform:translateY(0)}' +
+             pc(outB) + '{opacity:0;transform:translateY(-430px)}' +
+             '100%{opacity:0;transform:translateY(-430px)}';
+      } else { k += '100%{opacity:1;transform:translateY(0)}'; }
+      css.push(k + '}');
+    });
+    var st = document.createElement('style'); st.id = 'tl'; st.textContent = css.join('\n');
+    document.head.appendChild(st);
+    blocks.forEach(function(el, i){
+      el.style.animation = 'k' + i + ' ' + TOTAL + 's cubic-bezier(.22,.61,.36,1) 1 both paused';
+    });
+    window.__blocks = N;
+    document.documentElement.setAttribute('data-blocks', N);
+    seek(curT);
+  }
+
+  function apply(){
+    var when = [dateText(), timeText()].filter(Boolean);
+    var where = [(A.venue || '').trim(), (A.area || '').trim()].filter(Boolean);
+    setText('v-name', (A.name || '').trim());
+    setText('v-date', dateText());
+    setText('v-time', timeText());
+    setText('v-venue', (A.venue || '').trim());
+    setText('v-area', (A.area || '').trim());
+    setText('v-note', (A.note || '').trim());
+    var demoEl = document.getElementById('demo');
+    if (demoEl) demoEl.style.display = A.demo ? 'block' : 'none';
+    setBlock('b-name', !!(A.name || '').trim());
+    setBlock('b-when', when.length > 0);
+    setBlock('b-where', where.length > 0);
+    setBlock('b-note', !!(A.note || '').trim());
+    setBlock('b-close', true);
+    fit();
+    clampAll();
+    timeline();
+    document.documentElement.setAttribute('data-ready', '1');
+  }
+
+  window.__seek = seek;
   window.__duration = TOTAL;
-  window.__blocks = N;
-  if (qs.get('play') === '1') {
-    Array.prototype.forEach.call(document.querySelectorAll('.blk'), function(el){
-      el.style.animationPlayState = 'running'; el.style.animationDelay = '0s';
-    });
+  window.__setData = function(o){ for (var k in o) if (o.hasOwnProperty(k)) A[k] = o[k]; apply(); };
+  window.__getData = function(){ return A; };
+
+  var booted = false;
+  function boot(){ if (booted) return; booted = true; apply(); }
+  function start(){
+    var ps = [];
+    if (document.fonts && document.fonts.load) {
+      ['800 190px Cairo','700 52px Tajawal','800 52px Tajawal','700 50px Ruqaa'].forEach(function(f){
+        try { ps.push(document.fonts.load(f)); } catch(e){}
+      });
+    }
+    if (ps.length) {
+      Promise.all(ps).then(boot, boot);
+      setTimeout(function(){ if (document.documentElement.getAttribute('data-ready') !== '1') boot(); }, 900);
+    } else { setTimeout(boot, 0); }
   }
-  document.documentElement.setAttribute('data-blocks', N);
-  document.documentElement.setAttribute('data-ready', '1');
+  start();
 })();
 </script>
 </body></html>
