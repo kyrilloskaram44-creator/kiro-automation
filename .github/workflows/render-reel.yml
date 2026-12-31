@@ -1,5 +1,5 @@
 name: Render Zaghroota reel
-run-name: Reel ${{ inputs.request_id }}
+run-name: Reel render
 on:
   workflow_dispatch:
     inputs:
