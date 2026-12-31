@@ -24,23 +24,7 @@ if (!names || names.length > 60) fail('bad_names');
 if (!when || when.length > 60) fail('bad_when');
 if (!venue || venue.length > 90) fail('bad_venue');
 
-/* بيانات التصميمات مش في الريبو: الوركفلو بيجيبها وقت التشغيل ويحط مسارها في PALETTES_FILE.
-   لو المتغير مش موجود (تشغيل محلي) بنقرا نسخة محلية جانب الريندرر. */
-const palettesPath = process.env.PALETTES_FILE || path.join(HERE, 'palettes.json');
-if (!fs.existsSync(palettesPath)) fail('missing_palettes', palettesPath);
-const palettes = JSON.parse(fs.readFileSync(palettesPath, 'utf8'));
-/* السلاج ده اتصحّح اسمه على الموقع والشيت (engagement-rosearch → engagement-research).
-   بنقبل الاسمين عشان الأوردرات القديمة بالاسم الغلط متتكسرش. */
 const SLUG_ALIAS = { 'engagement-research': 'engagement-rosearch' };
-const pal = palettes[slug] || palettes[SLUG_ALIAS[slug]];
-if (!pal) fail('unknown_slug', slug);
-if (!pal.orn || !pal.kicker || !pal.line1) fail('incomplete_palette', slug);
-/* تصميم متعلّم «محتاج مراجعة بصرية» (خلفية فاتحة على قالب غامق) ميتعملوش ريل
-   للعميل غير بموافقة صريحة: ALLOW_REVIEW=1 */
-if (pal.needs_review && process.env.ALLOW_REVIEW !== '1') {
-  fail('needs_visual_review', slug + ' — ' + (pal.review_reason || ''));
-}
-
 /* ===== قالب القسم =====
    لو التصميم تابع لقسم عنده قالب جاهز، بنرندر من القالب. غير كده (زي الفرح لحد ما
    قالبه يوصل) بنرجع للقالب القديم عشان مفيش أوردر يتعطّل. */
@@ -63,6 +47,22 @@ if (!section) { section = String(slug).split('-')[0]; pickedBy = 'slug'; }
 const tplPath = path.join(HERE, 'section-templates', section + '.html');
 const useSection = fs.existsSync(tplPath);
 
+/* بيانات التصميمات مش في الريبو: الوركفلو بيجيبها وقت التشغيل ويحط مسارها في PALETTES_FILE.
+   لو المتغير مش موجود (تشغيل محلي) بنقرا نسخة محلية جانب الريندرر. */
+const palettesPath = process.env.PALETTES_FILE || path.join(HERE, 'palettes.json');
+if (!useSection && !fs.existsSync(palettesPath)) fail('missing_palettes', palettesPath);
+const palettes = fs.existsSync(palettesPath) ? JSON.parse(fs.readFileSync(palettesPath, 'utf8')) : {};
+/* السلاج ده اتصحّح اسمه على الموقع والشيت (engagement-rosearch → engagement-research).
+   بنقبل الاسمين عشان الأوردرات القديمة بالاسم الغلط متتكسرش. */
+const pal = useSection ? null : (palettes[slug] || palettes[SLUG_ALIAS[slug]]);
+if (!useSection && !pal) fail('unknown_slug', slug);
+if (!useSection && (!pal.orn || !pal.kicker || !pal.line1)) fail('incomplete_palette', slug);
+/* تصميم متعلّم «محتاج مراجعة بصرية» (خلفية فاتحة على قالب غامق) ميتعملوش ريل
+   للعميل غير بموافقة صريحة: ALLOW_REVIEW=1 */
+if (!useSection && pal.needs_review && process.env.ALLOW_REVIEW !== '1') {
+  fail('needs_visual_review', slug + ' — ' + (pal.review_reason || ''));
+}
+
 const whenParts = parseWhen(when, order.date_iso);
 const place = splitVenue(venue);
 const sectionData = {
@@ -75,7 +75,8 @@ const sectionData = {
   demo: false,
 };
 
-const data = {
+const data = useSection ? null : {
+  names, kicker: pal.kicker, line1: pal.line1,
   names, kicker: pal.kicker, line1: pal.line1,
   line2: when, line3: venue,
   c1: pal.c1, c2: pal.c2, orn: pal.orn, detOffset: 0,
@@ -119,5 +120,5 @@ console.log(JSON.stringify({
   ok: true, job_id: jobId, slug, section: useSection ? section : ('motion:' + section), picked_by: pickedBy, occasion, frames: nFrames, dur: DUR, fps: FPS,
   when: whenParts, place,
   main_bytes: fs.statSync(main).size, small_bytes: fs.statSync(small).size, poster_bytes: fs.statSync(poster).size,
-  palette_needs_review: !!pal.needs_review, review_reason: pal.review_reason || '',
+  palette_needs_review: !!(pal && pal.needs_review), review_reason: (pal && pal.review_reason) || '',
 }));

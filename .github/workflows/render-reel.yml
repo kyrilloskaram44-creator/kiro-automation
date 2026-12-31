@@ -36,7 +36,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
           ffmpeg -version | sed -n '1,2p'
-      - name: Render the reel (camera on the real design, 10s, 1080x1920)
+      - name: Render the reel (section template, 18.4s, 1080x1920)
         shell: bash
         env:
           ORDER_JSON: ${{ inputs.order_json }}
@@ -65,7 +65,7 @@ jobs:
           catch (e) { fail(String(e.code || 'REEL_INVALID_DATE') + ': ' + e.message); }
           console.log('ORDER_OK ' + JSON.stringify({ event: ev.toISOString(), when: whenLine(ev), date: dateLine(ev), countdown: countdown(new Date(), ev) }));
           JS
-          node reel/render-camera.mjs "$order_file" out/reel.mp4
+          node reel/build-reel.mjs "$order_file" out
           ffmpeg -v error -y -i out/reel.mp4 -vf scale=720:1280 -c:v libx264 -pix_fmt yuv420p -movflags +faststart out/reel-720.mp4
           ffmpeg -v error -y -i out/reel.mp4 -frames:v 1 out/reel-poster.jpg
           ls -l out
