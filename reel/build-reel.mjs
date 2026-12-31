@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseWhen, splitVenue } from './parse-when.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FPS = 30, DUR = 10;
@@ -40,6 +41,40 @@ if (pal.needs_review && process.env.ALLOW_REVIEW !== '1') {
   fail('needs_visual_review', slug + ' — ' + (pal.review_reason || ''));
 }
 
+/* ===== قالب القسم =====
+   لو التصميم تابع لقسم عنده قالب جاهز، بنرندر من القالب. غير كده (زي الفرح لحد ما
+   قالبه يوصل) بنرجع للقالب القديم عشان مفيش أوردر يتعطّل. */
+const mapPath = process.env.SECTION_MAP_FILE || path.join(HERE, 'section-map.json');
+let map = null;
+try { map = JSON.parse(fs.readFileSync(mapPath, 'utf8')); } catch (e) { map = null; }
+/* المناسبة اللي العميل اختارها هي الأولى؛ لو مش موجودة، قسم التصميم */
+const occasion = clean(order.occasion || '');
+let section = '';
+let pickedBy = '';
+if (map && map.occasion_to_section && occasion) {
+  const hit = map.occasion_to_section[occasion];
+  if (hit) { section = hit; pickedBy = 'occasion'; }
+}
+if (!section && map && map.designs) {
+  const d = map.designs[slug] || map.designs[SLUG_ALIAS[slug]];
+  if (d && d.section) { section = d.section; pickedBy = 'design'; }
+}
+if (!section) { section = String(slug).split('-')[0]; pickedBy = 'slug'; }
+const tplPath = path.join(HERE, 'section-templates', section + '.html');
+const useSection = fs.existsSync(tplPath);
+
+const whenParts = parseWhen(when, order.date_iso);
+const place = splitVenue(venue);
+const sectionData = {
+  name: names,
+  date: whenParts.date,
+  time: whenParts.time,
+  venue: place.venue,
+  area: place.area,
+  note: clean(order.notes || ''),
+  demo: false,
+};
+
 const data = {
   names, kicker: pal.kicker, line1: pal.line1,
   line2: when, line3: venue,
@@ -58,9 +93,15 @@ const run = (cmd, args, label) => new Promise((res, rej) => {
 });
 
 const framesDir = path.join(tmp, 'frames');
-await run(process.execPath, [path.join(HERE, 'render-motion.mjs'), dataPath, framesDir, String(FPS), String(DUR)], 'render');
+if (useSection) {
+  fs.writeFileSync(path.join(tmp, 'section.json'), JSON.stringify(sectionData), { mode: 0o600 });
+  await run(process.execPath, [path.join(HERE, 'render-section.mjs'), path.join(tmp, 'section.json'), framesDir, String(FPS), 'auto', tplPath], 'render_section');
+} else {
+  await run(process.execPath, [path.join(HERE, 'render-motion.mjs'), dataPath, framesDir, String(FPS), String(DUR)], 'render');
+}
 const nFrames = fs.readdirSync(framesDir).filter(f => f.endsWith('.jpg')).length;
-if (nFrames !== FPS * DUR) fail('frame_count', String(nFrames));
+if (!useSection && nFrames !== FPS * DUR) fail('frame_count', String(nFrames));
+if (useSection && !(nFrames > 0)) fail('frame_count', String(nFrames));
 
 const main = path.join(outDir, 'reel.mp4');
 const small = path.join(outDir, 'reel-720.mp4');
@@ -71,11 +112,12 @@ await run('ffmpeg', ['-y', '-v', 'error', '-framerate', String(FPS), '-i', path.
 await run('ffmpeg', ['-y', '-v', 'error', '-framerate', String(FPS), '-i', path.join(framesDir, 'f%04d.jpg'),
   '-c:v', 'libx264', '-crf', '26', '-preset', 'medium', '-pix_fmt', 'yuv420p',
   '-vf', 'scale=720:1280', '-movflags', '+faststart', '-an', small], 'encode_720');
-fs.copyFileSync(path.join(framesDir, 'f' + String(Math.round(FPS * 6)).padStart(4, '0') + '.jpg'), poster);
+fs.copyFileSync(path.join(framesDir, 'f' + String(Math.min(nFrames - 1, Math.round(FPS * (useSection ? 6 : 6)))).padStart(4, '0') + '.jpg'), poster);
 fs.rmSync(tmp, { recursive: true, force: true });
 
 console.log(JSON.stringify({
-  ok: true, job_id: jobId, slug, frames: nFrames, dur: DUR, fps: FPS,
+  ok: true, job_id: jobId, slug, section: useSection ? section : ('motion:' + section), picked_by: pickedBy, occasion, frames: nFrames, dur: DUR, fps: FPS,
+  when: whenParts, place,
   main_bytes: fs.statSync(main).size, small_bytes: fs.statSync(small).size, poster_bytes: fs.statSync(poster).size,
   palette_needs_review: !!pal.needs_review, review_reason: pal.review_reason || '',
 }));

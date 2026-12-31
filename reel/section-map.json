@@ -1,63 +1,260 @@
 {
- "birthday-boy-dino": "birthday",
- "birthday-boy-football": "birthday",
- "birthday-boy-kite": "birthday",
- "birthday-boy-pirate": "birthday",
- "birthday-boy-rocket": "birthday",
- "birthday-boy-stars": "birthday",
- "birthday-cake": "birthday",
- "birthday-girl-butterfly": "birthday",
- "birthday-girl-cake": "birthday",
- "birthday-girl-mermaid": "birthday",
- "birthday-girl-neon": "birthday",
- "birthday-girl-snowglobe": "birthday",
- "birthday-girl-storybook": "birthday",
- "birthday-men-blackgold": "birthday",
- "birthday-men-blackgold-light": "birthday",
- "birthday-men-neon": "birthday",
- "birthday-women-champagne": "birthday",
- "birthday-women-neon": "birthday",
- "engagement-candles": "engagement",
- "engagement-fairy-lights": "engagement",
- "engagement-padlock": "engagement",
- "engagement-pearls": "engagement",
- "engagement-petals": "engagement",
- "engagement-ringbox": "engagement",
- "engagement-rosearch": "engagement",
- "engagement-shabka": "engagement",
- "engagement-wheel": "engagement",
- "grad-cap": "graduation",
- "grad-diploma": "graduation",
- "graduation-cap": "graduation",
- "graduation-diploma": "graduation",
- "graduation-gate": "graduation",
- "graduation-medal": "graduation",
- "katb-dome": "katb",
- "katb-drawers": "katb",
- "katb-mashrabiya": "katb",
- "katb-quill": "katb",
- "katb-scroll": "katb",
- "katb-wooddoor": "katb",
- "sebou-basket": "sebou",
- "sebou-candles": "sebou",
- "sebou-crib": "sebou",
- "sebou-duck": "sebou",
- "sebou-hourglass": "sebou",
- "sebou-lanterns": "sebou",
- "sebou-tray": "sebou",
- "wedding-balcony": "wedding",
- "wedding-bouquet": "wedding",
- "wedding-cake": "wedding",
- "wedding-chandelier": "wedding",
- "wedding-curtain": "wedding",
- "wedding-doves": "wedding",
- "wedding-elevator": "wedding",
- "wedding-envelope": "wedding",
- "wedding-floating-candles": "wedding",
- "wedding-mashrabiya": "wedding",
- "wedding-nile-boat": "wedding",
- "wedding-old-door": "wedding",
- "wedding-rose-arch": "wedding",
- "wedding-sky-lanterns": "wedding",
- "wedding-staircase": "wedding"
+ "designs": {
+  "birthday-boy-dino": {
+   "cat": "عيد ميلاد ولد",
+   "section": "birthday"
+  },
+  "birthday-boy-football": {
+   "cat": "عيد ميلاد ولد",
+   "section": "birthday"
+  },
+  "birthday-boy-kite": {
+   "cat": "عيد ميلاد ولد",
+   "section": "birthday"
+  },
+  "birthday-boy-pirate": {
+   "cat": "عيد ميلاد ولد",
+   "section": "birthday"
+  },
+  "birthday-boy-rocket": {
+   "cat": "عيد ميلاد ولد",
+   "section": "birthday"
+  },
+  "birthday-boy-stars": {
+   "cat": "عيد ميلاد ولد",
+   "section": "birthday"
+  },
+  "birthday-cake": {
+   "cat": "عيد ميلاد بنت",
+   "section": "birthday"
+  },
+  "birthday-girl-butterfly": {
+   "cat": "عيد ميلاد بنت",
+   "section": "birthday"
+  },
+  "birthday-girl-cake": {
+   "cat": "عيد ميلاد بنت",
+   "section": "birthday"
+  },
+  "birthday-girl-mermaid": {
+   "cat": "عيد ميلاد بنت",
+   "section": "birthday"
+  },
+  "birthday-girl-neon": {
+   "cat": "عيد ميلاد بنت",
+   "section": "birthday"
+  },
+  "birthday-girl-snowglobe": {
+   "cat": "عيد ميلاد بنت",
+   "section": "birthday"
+  },
+  "birthday-girl-storybook": {
+   "cat": "عيد ميلاد بنت",
+   "section": "birthday"
+  },
+  "birthday-men-blackgold": {
+   "cat": "عيد ميلاد كبار",
+   "section": "birthday"
+  },
+  "birthday-men-blackgold-light": {
+   "cat": "عيد ميلاد كبار",
+   "section": "birthday"
+  },
+  "birthday-men-neon": {
+   "cat": "عيد ميلاد كبار",
+   "section": "birthday"
+  },
+  "birthday-women-champagne": {
+   "cat": "عيد ميلاد كبار",
+   "section": "birthday"
+  },
+  "birthday-women-neon": {
+   "cat": "عيد ميلاد كبار",
+   "section": "birthday"
+  },
+  "engagement-candles": {
+   "cat": "خطوبة",
+   "section": "engagement"
+  },
+  "engagement-fairy-lights": {
+   "cat": "خطوبة",
+   "section": "engagement"
+  },
+  "engagement-padlock": {
+   "cat": "خطوبة",
+   "section": "engagement"
+  },
+  "engagement-pearls": {
+   "cat": "خطوبة",
+   "section": "engagement"
+  },
+  "engagement-petals": {
+   "cat": "خطوبة",
+   "section": "engagement"
+  },
+  "engagement-ringbox": {
+   "cat": "خطوبة",
+   "section": "engagement"
+  },
+  "engagement-rosearch": {
+   "cat": "",
+   "section": "engagement"
+  },
+  "engagement-shabka": {
+   "cat": "خطوبة",
+   "section": "engagement"
+  },
+  "engagement-wheel": {
+   "cat": "خطوبة",
+   "section": "engagement"
+  },
+  "grad-cap": {
+   "cat": "",
+   "section": "graduation"
+  },
+  "grad-diploma": {
+   "cat": "",
+   "section": "graduation"
+  },
+  "graduation-cap": {
+   "cat": "تخرج",
+   "section": "graduation"
+  },
+  "graduation-diploma": {
+   "cat": "تخرج",
+   "section": "graduation"
+  },
+  "graduation-gate": {
+   "cat": "تخرج",
+   "section": "graduation"
+  },
+  "graduation-medal": {
+   "cat": "تخرج",
+   "section": "graduation"
+  },
+  "katb-dome": {
+   "cat": "كتب كتاب",
+   "section": "katb"
+  },
+  "katb-drawers": {
+   "cat": "كتب كتاب",
+   "section": "katb"
+  },
+  "katb-mashrabiya": {
+   "cat": "كتب كتاب",
+   "section": "katb"
+  },
+  "katb-quill": {
+   "cat": "كتب كتاب",
+   "section": "katb"
+  },
+  "katb-scroll": {
+   "cat": "كتب كتاب",
+   "section": "katb"
+  },
+  "katb-wooddoor": {
+   "cat": "كتب كتاب",
+   "section": "katb"
+  },
+  "sebou-basket": {
+   "cat": "سبوع",
+   "section": "sebou"
+  },
+  "sebou-candles": {
+   "cat": "سبوع",
+   "section": "sebou"
+  },
+  "sebou-crib": {
+   "cat": "سبوع",
+   "section": "sebou"
+  },
+  "sebou-duck": {
+   "cat": "سبوع",
+   "section": "sebou"
+  },
+  "sebou-hourglass": {
+   "cat": "سبوع",
+   "section": "sebou"
+  },
+  "sebou-lanterns": {
+   "cat": "سبوع",
+   "section": "sebou"
+  },
+  "sebou-tray": {
+   "cat": "سبوع",
+   "section": "sebou"
+  },
+  "wedding-balcony": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-bouquet": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-cake": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-chandelier": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-curtain": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-doves": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-elevator": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-envelope": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-floating-candles": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-mashrabiya": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-nile-boat": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-old-door": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-rose-arch": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-sky-lanterns": {
+   "cat": "فرح",
+   "section": "wedding"
+  },
+  "wedding-staircase": {
+   "cat": "فرح",
+   "section": "wedding"
+  }
+ },
+ "note": "occasion (Arabic category from the order) wins; otherwise the design's section",
+ "occasion_to_section": {
+  "تخرج": "graduation",
+  "خطوبة": "engagement",
+  "سبوع": "sebou",
+  "عيد ميلاد بنت": "birthday",
+  "عيد ميلاد كبار": "birthday",
+  "عيد ميلاد ولد": "birthday",
+  "فرح": "wedding",
+  "كتب كتاب": "katb"
+ },
+ "version": 1
 }
